@@ -22,7 +22,7 @@ export function formatCurrency(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: 'USD',
+    currency: 'ETB',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(safe);

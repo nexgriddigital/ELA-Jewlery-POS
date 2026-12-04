@@ -97,7 +97,7 @@ export function normalizeCategory(raw: string): ProductCategory {
 
 function cleanNumberString(raw: unknown, fallback = ''): string {
   if (raw === null || raw === undefined) return fallback;
-  const cleaned = String(raw).replace(/[$,\s]/g, '').trim();
+  const cleaned = String(raw).replace(/(?:ETB|USD|Br|[$,\s])/gi, '').trim();
   if (!cleaned) return fallback;
   const parsed = Number(cleaned);
   return Number.isFinite(parsed) ? String(parsed) : fallback;

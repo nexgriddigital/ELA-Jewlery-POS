@@ -19,7 +19,7 @@ test('normalizeCategory maps boutique aliases cleanly', () => {
 test('parseMatrixRows parses Excel-style headers and sample rows accurately', () => {
   const rows = parseMatrixRows([
     ['SKU', 'Barcode', 'Name', 'Category', 'Cost Price', 'Retail Price', 'Quantity', 'Reorder Level', 'Supplier', 'Notes'],
-    ['ELA-901', '89000901', 'Gold Chain', 'Jewelry', '$120.00', '$260.00', '8', '2', 'Addis Metals', '18K'],
+    ['ELA-901', '89000901', 'Gold Chain', 'Jewelry', 'ETB 120.00', 'ETB 260.00', '8', '2', 'Addis Metals', '18K'],
     ['ELA-902', '', 'Amber Musk 50ml', 'Fragrance', '45', '110', '12', '3', 'Maison Orient', ''],
   ]);
 

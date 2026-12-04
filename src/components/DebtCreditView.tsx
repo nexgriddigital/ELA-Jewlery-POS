@@ -400,7 +400,7 @@ export const DebtCreditView: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="debt-total" className="block text-xs font-semibold text-[#231712] mb-1">
-                    Total Credit ($) *
+                    Total Credit (ETB) *
                   </label>
                   <input
                     id="debt-total"
@@ -415,7 +415,7 @@ export const DebtCreditView: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="debt-paid" className="block text-xs font-semibold text-[#231712] mb-1">
-                    Initial Deposit ($)
+                    Initial Deposit (ETB)
                   </label>
                   <input
                     id="debt-paid"
@@ -498,7 +498,7 @@ export const DebtCreditView: React.FC = () => {
             <div className="space-y-3">
               <div>
                 <label htmlFor="repay-amount" className="block text-xs font-semibold text-[#231712] mb-1">
-                  Repayment Amount ($) *
+                  Repayment Amount (ETB) *
                 </label>
                 <input
                   id="repay-amount"

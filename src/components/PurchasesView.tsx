@@ -451,7 +451,7 @@ export const PurchasesView: React.FC = () => {
                   </div>
                   <div className="col-span-5 sm:col-span-3">
                     <label htmlFor={`po-cost-${idx}`} className="block text-[11px] font-medium text-[#5C493F] mb-1 sm:sr-only">
-                      Unit Cost ($)
+                      Unit Cost (ETB)
                     </label>
                     <input
                       id={`po-cost-${idx}`}
@@ -460,7 +460,7 @@ export const PurchasesView: React.FC = () => {
                       step="0.01"
                       value={line.unitCost}
                       onChange={(e) => updateLine(idx, { unitCost: e.target.value })}
-                      placeholder="Unit Cost $"
+                      placeholder="Unit Cost ETB"
                       className="w-full px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs font-mono tabular-nums bg-white border border-[#E8DFD3] rounded-md"
                     />
                   </div>

@@ -326,7 +326,7 @@ export const LabelStudioView: React.FC = () => {
                       )}
                       {showPrice && (
                         <span
-                          className={`font-mono tabular-nums text-sm font-bold ${style.price}`}
+                          className={`font-mono tabular-nums text-xs sm:text-sm font-bold whitespace-nowrap text-right ${style.price}`}
                         >
                           {formatCurrency(item.retailPrice)}
                         </span>

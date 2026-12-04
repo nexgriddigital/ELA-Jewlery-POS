@@ -2,6 +2,7 @@ import React from 'react';
 import {
   LayoutDashboard,
   ShoppingBag,
+  Receipt,
   Package,
   Truck,
   Tag,
@@ -32,6 +33,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'pos', label: 'POS Register', icon: ShoppingBag },
+  { id: 'sales', label: 'Sales Ledger', icon: Receipt },
   { id: 'inventory', label: 'Inventory', icon: Package },
   { id: 'purchases', label: 'Purchases', icon: Truck, requiredCapability: 'purchases' },
   { id: 'labels', label: 'Label Studio', icon: Tag },

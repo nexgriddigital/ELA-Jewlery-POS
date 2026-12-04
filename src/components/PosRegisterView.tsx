@@ -743,7 +743,7 @@ export const PosRegisterView: React.FC = () => {
               <>
                 <div>
                   <label htmlFor="pos-credit-deposit" className="block text-xs font-medium text-[#5C493F] mb-1">
-                    Deposit Paid ($)
+                    Deposit Paid (ETB)
                   </label>
                   <input
                     id="pos-credit-deposit"
@@ -775,7 +775,7 @@ export const PosRegisterView: React.FC = () => {
           <div className="pt-3 border-t border-[#E8DFD3] space-y-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="pos-discount" className="text-xs text-[#766257]">
-                Discount ($)
+                Discount (ETB)
               </label>
               <input
                 id="pos-discount"

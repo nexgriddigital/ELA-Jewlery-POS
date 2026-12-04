@@ -522,7 +522,7 @@ export const InventoryView: React.FC = () => {
 
               <div>
                 <label htmlFor="inv-cost" className="block text-xs font-semibold text-[#231712] mb-1">
-                  Cost Price ($) *
+                  Cost Price (ETB) *
                 </label>
                 <input
                   id="inv-cost"
@@ -538,7 +538,7 @@ export const InventoryView: React.FC = () => {
 
               <div>
                 <label htmlFor="inv-retail" className="block text-xs font-semibold text-[#231712] mb-1">
-                  Retail Price ($) *
+                  Retail Price (ETB) *
                 </label>
                 <input
                   id="inv-retail"

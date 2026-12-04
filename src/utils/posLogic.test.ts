@@ -499,3 +499,10 @@ test('buildDashboardMetrics aggregates revenue, profit, daily series, and low st
   assert.equal(metrics.openDebtTabs.length, 1);
 });
 
+test('formatCurrency formats amounts in Ethiopian Birr (ETB)', async () => {
+  const { formatCurrency } = await import('./posLogic');
+  const formatted = formatCurrency(1250);
+  assert.ok(formatted.includes('ETB'), `Expected ETB in "${formatted}"`);
+  assert.ok(formatted.includes('1,250.00'), `Expected 1,250.00 in "${formatted}"`);
+});
+
