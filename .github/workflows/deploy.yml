@@ -26,6 +26,8 @@ jobs:
           node-version: '24'
       - name: Install dependencies
         run: npm install --legacy-peer-deps
+      - name: Typecheck
+        run: npm run lint
       - name: Build
         run: npm run build
       - name: Add Jekyll bypass and SPA fallback
