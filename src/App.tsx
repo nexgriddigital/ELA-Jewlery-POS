@@ -1,14 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Menu, Cloud, HardDrive, X } from 'lucide-react';
-import { AnimatePresence } from 'motion/react';
+import React, { useEffect, useState } from 'react';
+import { Menu, Cloud, CloudOff, RefreshCw, X } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PosProvider, usePos } from './context/PosContext';
 import { WelcomeGate } from './components/WelcomeGate';
-import { WelcomeLoadingScreen } from './components/WelcomeLoadingScreen';
 import { AccessPendingGate } from './components/AccessPendingGate';
-import { Sidebar, MobileBottomNav } from './components/Sidebar';
+import { Sidebar } from './components/Sidebar';
+import { DashboardView } from './components/DashboardView';
 import { PosRegisterView } from './components/PosRegisterView';
-import { SalesLedgerView } from './components/SalesLedgerView';
 import { InventoryView } from './components/InventoryView';
 import { PurchasesView } from './components/PurchasesView';
 import { LabelStudioView } from './components/LabelStudioView';
@@ -19,8 +17,8 @@ import { ResetCenterView } from './components/ResetCenterView';
 import { ActiveView } from './types/pos';
 
 const VIEW_LABELS: Record<ActiveView, string> = {
+  dashboard: 'Dashboard',
   pos: 'POS Register',
-  sales: 'Sales Ledger',
   inventory: 'Inventory',
   purchases: 'Purchases',
   labels: 'Label Studio',
@@ -36,39 +34,19 @@ const PosShell: React.FC = () => {
     enteredApp,
     authReady,
     accessStatus,
-    loadingData,
     currentUserRole,
     can,
     authorizedMemberCount,
-    syncMode,
+    autoSyncStatus,
+    pendingSyncCount,
     lastSyncedAt,
     activeCashierName,
     toast,
     dismissToast,
   } = usePos();
 
-  const [activeView, setActiveView] = useState<ActiveView>('pos');
+  const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [welcomeTransitionActive, setWelcomeTransitionActive] = useState<boolean>(enteredApp);
-  const prevEnteredRef = useRef<boolean>(enteredApp);
-
-  // Trigger brief personalized Welcome loading animation when entering the terminal
-  useEffect(() => {
-    if (enteredApp && !prevEnteredRef.current) {
-      setWelcomeTransitionActive(true);
-    } else if (!enteredApp && prevEnteredRef.current) {
-      setWelcomeTransitionActive(false);
-    }
-    prevEnteredRef.current = enteredApp;
-  }, [enteredApp]);
-
-  useEffect(() => {
-    if (!welcomeTransitionActive) return;
-    const timer = window.setTimeout(() => {
-      setWelcomeTransitionActive(false);
-    }, 1350);
-    return () => window.clearTimeout(timer);
-  }, [welcomeTransitionActive]);
 
   // Redirect to POS if current role loses permission for the active tab
   useEffect(() => {
@@ -79,10 +57,19 @@ const PosShell: React.FC = () => {
 
   if (!authReady || (user && accessStatus === 'checking')) {
     return (
-      <WelcomeLoadingScreen
-        userName={user ? activeCashierName : undefined}
-        subtitle="Connecting to shared ELA Jewelry database..."
-      />
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <img
+            src="/assets/aistudio/image_89dfb75c.png"
+            alt="ELA Jewelry"
+            className="h-20 mx-auto object-contain"
+            referrerPolicy="no-referrer"
+          />
+          <p className="text-sm text-[#766257]">
+            Connecting to shared ELA Jewelry database...
+          </p>
+        </div>
+      </div>
     );
   }
 
@@ -94,24 +81,8 @@ const PosShell: React.FC = () => {
     return <WelcomeGate />;
   }
 
-  const showWorkspaceLoader = loadingData || welcomeTransitionActive;
-
   return (
-    <div className="min-h-dvh flex bg-[#FAF8F5] text-[#231712]">
-      <AnimatePresence>
-        {showWorkspaceLoader && (
-          <WelcomeLoadingScreen
-            key="welcome-loader"
-            userName={activeCashierName}
-            userRole={currentUserRole}
-            subtitle={
-              loadingData
-                ? 'Syncing shared inventory & sales ledger...'
-                : 'Preparing your boutique register...'
-            }
-          />
-        )}
-      </AnimatePresence>
+    <div className="min-h-screen flex bg-[#FAF8F5] text-[#231712]">
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -121,13 +92,13 @@ const PosShell: React.FC = () => {
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb Left — Shared Store & Operator Context Right */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E8DFD3] px-3.5 sm:px-6 lg:px-8 h-11 sm:h-14 flex items-center justify-between gap-3 no-print">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E8DFD3] px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4 no-print">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden min-w-[40px] min-h-[40px] -ml-2 flex items-center justify-center rounded-lg text-[#231712] hover:bg-[#FAF8F5] cursor-pointer shrink-0"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-[#231712] hover:bg-[#FAF8F5] cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -153,16 +124,28 @@ const PosShell: React.FC = () => {
               ·
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium text-[#231712]">
-              {syncMode === 'cloud' ? (
-                <Cloud className="w-3.5 h-3.5 text-[#16A34A]" aria-hidden="true" />
+              {autoSyncStatus === 'offline' ? (
+                <CloudOff className="w-3.5 h-3.5 text-[#D0311E]" aria-hidden="true" />
+              ) : autoSyncStatus === 'syncing' ? (
+                <RefreshCw className="w-3.5 h-3.5 text-[#B45309] animate-spin" aria-hidden="true" />
               ) : (
-                <HardDrive className="w-3.5 h-3.5 text-[#D0311E]" aria-hidden="true" />
+                <Cloud className="w-3.5 h-3.5 text-[#16A34A]" aria-hidden="true" />
               )}
-              <span className="sm:hidden">{syncMode === 'cloud' ? 'Shared DB' : 'Local'}</span>
+              <span className="sm:hidden">
+                {autoSyncStatus === 'offline'
+                  ? 'Offline'
+                  : autoSyncStatus === 'syncing'
+                  ? 'Syncing'
+                  : 'Auto-Sync'}
+              </span>
               <span className="hidden sm:inline">
-                {syncMode === 'cloud'
-                  ? `Shared Store DB · ${authorizedMemberCount} users`
-                  : `Shared Local DB · ${authorizedMemberCount} users`}
+                {autoSyncStatus === 'offline'
+                  ? `Auto-Sync · Offline${pendingSyncCount > 0 ? ` (${pendingSyncCount} queued)` : ''}`
+                  : autoSyncStatus === 'syncing'
+                  ? 'Auto-Sync · Syncing...'
+                  : pendingSyncCount > 0
+                  ? `Auto-Sync · ${pendingSyncCount} pending · ${authorizedMemberCount} users`
+                  : `Auto-Sync · ${authorizedMemberCount} users`}
               </span>
               <span className="hidden md:inline font-mono text-[#766257]">({lastSyncedAt})</span>
             </span>
@@ -170,9 +153,9 @@ const PosShell: React.FC = () => {
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {activeView === 'dashboard' && <DashboardView onNavigate={setActiveView} />}
           {activeView === 'pos' && <PosRegisterView />}
-          {activeView === 'sales' && <SalesLedgerView />}
           {activeView === 'inventory' && <InventoryView />}
           {activeView === 'purchases' && can('purchases') && <PurchasesView />}
           {activeView === 'labels' && <LabelStudioView />}
@@ -183,19 +166,12 @@ const PosShell: React.FC = () => {
         </main>
       </div>
 
-      {/* Thumb-Zone Mobile Bottom Tab Navigation */}
-      <MobileBottomNav
-        activeView={activeView}
-        onSelectView={setActiveView}
-        onOpenMore={() => setMobileMenuOpen(true)}
-      />
-
       {/* Live Toast Feedback */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] lg:bottom-5 left-3.5 right-3.5 sm:left-auto sm:right-5 z-50 sm:max-w-md px-4 py-3 rounded-xl border shadow-lg flex items-center justify-between gap-3 text-sm no-print ${
+          className={`fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 sm:max-w-md px-4 py-3 rounded-xl border shadow-lg flex items-center justify-between gap-3 text-sm no-print ${
             toast.kind === 'error'
               ? 'bg-[#BE1A1A] border-[#D0311E] text-white'
               : toast.kind === 'success'
@@ -208,7 +184,7 @@ const PosShell: React.FC = () => {
             type="button"
             onClick={dismissToast}
             aria-label="Dismiss notification"
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center -mr-1.5 opacity-75 hover:opacity-100 cursor-pointer shrink-0"
+            className="p-1 opacity-75 hover:opacity-100 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

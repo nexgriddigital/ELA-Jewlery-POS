@@ -73,7 +73,7 @@ const PAYMENT_ICONS: Record<PaymentMethod, React.ComponentType<{ className?: str
 };
 
 export const PosRegisterView: React.FC = () => {
-  const { inventory, sales, can, recordSale, voidSale, seedCloudCatalog, syncMode, notify } = usePos();
+  const { inventory, sales, can, recordSale, voidSale, seedCloudCatalog, notify } = usePos();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | ProductCategory>('All');
@@ -501,7 +501,7 @@ export const PosRegisterView: React.FC = () => {
                 onClick={seedCloudCatalog}
                 className="mt-5 min-h-[44px] px-5 py-2.5 bg-[#BE1A1A] hover:bg-[#D0311E] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
               >
-                Load Starter ELA Catalog ({syncMode === 'cloud' ? 'Cloud' : 'Local'})
+                Load Starter ELA Catalog
               </button>
             </div>
           ) : filteredInventory.length === 0 ? (

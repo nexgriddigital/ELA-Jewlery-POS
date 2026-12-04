@@ -17,6 +17,7 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  onSnapshotsInSync,
   query,
   serverTimestamp,
   setDoc,
@@ -36,6 +37,7 @@ import {
 } from '../lib/firebase';
 import {
   AccessStatus,
+  AutoSyncStatus,
   DebtRecord,
   InventoryItem,
   OWNER_ADMIN_EMAIL,
@@ -64,20 +66,25 @@ import {
   canPerformRoleAction,
   generateId,
   getTodayDateString,
-  isBootstrappedAdminEmail,
   normalizeEmail,
   resolveUserRole,
   RoleCapability,
   roundMoney,
-  sanitizeImageUrl,
   sanitizeText,
   toFirebaseAuthPassword,
   validateTerminalSecret,
 } from '../utils/posLogic';
-import { createSeedData, DEFAULT_SEED_IMAGES_BY_ID } from '../data/seedData';
+import {
+  enqueueSyncBatch,
+  mergeCollectionWithPending,
+  PendingSyncOp,
+  removeSyncedKeys,
+} from '../utils/autosync';
+import { createSeedData } from '../data/seedData';
 
 const LOCAL_STORAGE_KEY = 'ela_jewelry_pos_store_v1';
 const LOCAL_SESSION_STAFF_KEY = 'ela_jewelry_terminal_staff_id_v1';
+const AUTOSYNC_QUEUE_KEY = 'ela_jewelry_autosync_queue_v1';
 const CHANNEL_NAME = 'ela_jewelry_pos_sync_channel';
 
 export interface ToastNotice {
@@ -97,7 +104,6 @@ interface NewItemInput {
   reorderLevel: number;
   supplier: string;
   notes: string;
-  imageUrl?: string;
 }
 
 interface RecordSaleInput {
@@ -149,6 +155,8 @@ interface PosContextValue {
   storeConfig: StoreAccessConfig | null;
   authorizedMemberCount: number;
   syncMode: SyncMode;
+  autoSyncStatus: AutoSyncStatus;
+  pendingSyncCount: number;
   enteredApp: boolean;
   loadingData: boolean;
   lastSyncedAt: string;
@@ -158,8 +166,6 @@ interface PosContextValue {
   debts: DebtRecord[];
   staff: StaffProfile[];
   activeCashierName: string;
-  activeLocalStaffId: string;
-  switchLocalStaff: (staffId: string) => void;
   toast: ToastNotice | null;
   dismissToast: () => void;
   notify: (kind: ToastNotice['kind'], text: string) => void;
@@ -192,6 +198,10 @@ interface PosContextValue {
   enterDemoWorkspace: () => void;
   seedCloudCatalog: () => Promise<void>;
   addInventoryItem: (input: NewItemInput) => Promise<InventoryItem>;
+  bulkImportInventoryItems: (
+    inputs: NewItemInput[],
+    duplicatePolicy: 'skip' | 'restock'
+  ) => Promise<{ added: number; updated: number; skipped: number }>;
   updateInventoryItem: (id: string, input: Partial<NewItemInput>) => Promise<void>;
   adjustInventoryQuantity: (id: string, delta: number) => Promise<void>;
   deleteInventoryItem: (id: string) => Promise<void>;
@@ -233,16 +243,7 @@ function loadLocalStore(): PosStoreState {
     if (raw) {
       const parsed = JSON.parse(raw) as PosStoreState;
       if (parsed && Array.isArray(parsed.inventory)) {
-        return {
-          ...parsed,
-          inventory: parsed.inventory.map((item) => ({
-            ...item,
-            imageUrl:
-              typeof item.imageUrl === 'string'
-                ? item.imageUrl
-                : DEFAULT_SEED_IMAGES_BY_ID[item.id] || '',
-          })),
-        };
+        return parsed;
       }
     }
   } catch {
@@ -260,6 +261,31 @@ function loadLocalStore(): PosStoreState {
 function saveLocalStore(state: PosStoreState) {
   try {
     window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadPendingSyncQueue(): PendingSyncOp[] {
+  try {
+    const raw = window.localStorage.getItem(AUTOSYNC_QUEUE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as PendingSyncOp[];
+    }
+  } catch {
+    // Ignore malformed queue
+  }
+  return [];
+}
+
+function savePendingSyncQueue(queue: PendingSyncOp[]) {
+  try {
+    if (queue.length === 0) {
+      window.localStorage.removeItem(AUTOSYNC_QUEUE_KEY);
+    } else {
+      window.localStorage.setItem(AUTOSYNC_QUEUE_KEY, JSON.stringify(queue));
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -300,12 +326,31 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toast, setToast] = useState<ToastNotice | null>(null);
 
   const [store, setStore] = useState<PosStoreState>(() => loadLocalStore());
+  const [pendingSyncQueue, setPendingSyncQueue] = useState<PendingSyncOp[]>(() =>
+    loadPendingSyncQueue()
+  );
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const [activeLocalStaffId, setActiveLocalStaffId] = useState<string>(
     rememberedStaffId || 'staff_owner'
   );
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const flushingQueueRef = useRef(false);
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const pendingQueueRef = useRef(pendingSyncQueue);
+  pendingQueueRef.current = pendingSyncQueue;
 
   const syncMode: SyncMode = user ? 'cloud' : 'local';
+  const pendingSyncCount = pendingSyncQueue.length;
+  const autoSyncStatus: AutoSyncStatus = useMemo(() => {
+    if (!isOnline) return 'offline';
+    if (isCloudSyncing || loadingData) return 'syncing';
+    if (pendingSyncCount > 0) return 'pending';
+    return 'synced';
+  }, [isCloudSyncing, isOnline, loadingData, pendingSyncCount]);
   const signedInEmail = normalizeEmail(user?.email || '');
 
   const localActiveStaff = useMemo(() => {
@@ -316,7 +361,7 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!user) {
       return localActiveStaff?.role || 'Admin';
     }
-    if (isBootstrappedAdminEmail(signedInEmail)) return 'Admin';
+    if (signedInEmail === OWNER_ADMIN_EMAIL) return 'Admin';
     if (storeConfig) {
       const resolved = resolveUserRole(signedInEmail, storeConfig, OWNER_ADMIN_EMAIL);
       if (resolved) return resolved;
@@ -373,14 +418,35 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Cross-tab instant local sync when in Local Workspace mode
+  // Network online/offline listeners for Autosync
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => {
+      setIsOnline(true);
+      setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Cross-tab instant Autosync channel
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel(CHANNEL_NAME);
     channelRef.current = channel;
     channel.onmessage = (event) => {
-      if (!user && event.data?.type === 'LOCAL_STATE_SYNC' && event.data.payload) {
-        setStore(event.data.payload as PosStoreState);
+      if (event.data?.type === 'LOCAL_STATE_SYNC' && event.data.payload) {
+        if (!user) {
+          setStore(event.data.payload as PosStoreState);
+        }
+        if (Array.isArray(event.data.queue)) {
+          setPendingSyncQueue(event.data.queue as PendingSyncOp[]);
+        }
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       }
     };
@@ -390,25 +456,30 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [user]);
 
-  const commitLocalStore = useCallback((updater: (prev: PosStoreState) => PosStoreState) => {
-    setStore((prev) => {
-      const next = updater(prev);
-      saveLocalStore(next);
-      channelRef.current?.postMessage({ type: 'LOCAL_STATE_SYNC', payload: next });
-      setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      return next;
-    });
-  }, []);
-
-  const switchLocalStaff = useCallback(
-    (staffId: string) => {
-      setActiveLocalStaffId(staffId);
-      const found = store.staff.find((s) => s.id === staffId);
-      if (found) {
-        notify('info', `Switched operator to ${found.name} (${found.role}) on shared store DB.`);
+  const commitLocalStore = useCallback(
+    (
+      updater: (prev: PosStoreState) => PosStoreState,
+      syncOps: Array<Omit<PendingSyncOp, 'key'>> = []
+    ) => {
+      let nextQueue = pendingQueueRef.current;
+      if (syncOps.length > 0) {
+        nextQueue = enqueueSyncBatch(nextQueue, syncOps);
+        savePendingSyncQueue(nextQueue);
+        setPendingSyncQueue(nextQueue);
       }
+      setStore((prev) => {
+        const next = updater(prev);
+        saveLocalStore(next);
+        channelRef.current?.postMessage({
+          type: 'LOCAL_STATE_SYNC',
+          payload: next,
+          queue: nextQueue,
+        });
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        return next;
+      });
     },
-    [notify, store.staff]
+    []
   );
 
   // Firebase Auth state listener
@@ -442,15 +513,14 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (cancelled) return;
 
         if (!snap.exists()) {
-          if (isBootstrappedAdminEmail(signedInEmail)) {
-            const initialAdmins = Array.from(new Set([OWNER_ADMIN_EMAIL, signedInEmail]));
+          if (signedInEmail === OWNER_ADMIN_EMAIL) {
             const initialConfig: StoreAccessConfig = {
               id: STORE_ID,
               storeName: 'ELA Jewelry',
-              adminEmails: initialAdmins,
+              adminEmails: [OWNER_ADMIN_EMAIL],
               managerEmails: [],
               cashierEmails: [],
-              memberEmails: initialAdmins,
+              memberEmails: [OWNER_ADMIN_EMAIL],
             };
             const batch = writeBatch(db);
             batch.set(configRef, {
@@ -461,14 +531,10 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             batch.set(doc(db, 'staff_members', 'staff_owner'), {
               id: 'staff_owner',
               storeId: STORE_ID,
-              name: sanitizeText(
-                user.displayName ||
-                  (signedInEmail === OWNER_ADMIN_EMAIL ? 'Amanuel Hailu' : 'Store Owner'),
-                100
-              ),
+              name: sanitizeText(user.displayName || 'Amanuel Hailu', 100),
               role: 'Admin',
               status: 'active',
-              memberEmails: initialAdmins,
+              memberEmails: [OWNER_ADMIN_EMAIL],
               createdByUid: user.uid,
               createdByEmail: signedInEmail,
               createdAt: serverTimestamp(),
@@ -477,11 +543,11 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             batch.set(doc(db, 'staff_private', 'staff_owner'), {
               staffId: 'staff_owner',
               storeId: STORE_ID,
-              email: signedInEmail,
+              email: OWNER_ADMIN_EMAIL,
               phone: '',
               pinCode: '8800',
               lastPasswordReset: '',
-              adminEmails: initialAdmins,
+              adminEmails: [OWNER_ADMIN_EMAIL],
               createdByUid: user.uid,
               createdByEmail: signedInEmail,
               createdAt: serverTimestamp(),
@@ -558,7 +624,7 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     setLoadingData(true);
-    const isOwner = isBootstrappedAdminEmail(signedInEmail);
+    const isOwner = signedInEmail === OWNER_ADMIN_EMAIL;
     const isAdmin = currentUserRole === 'Admin';
 
     // Single-field queries guarantee ZERO composite index errors
@@ -597,10 +663,19 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     };
 
+    const syncLocalMirror = (nextState: PosStoreState) => {
+      saveLocalStore(nextState);
+      channelRef.current?.postMessage({
+        type: 'LOCAL_STATE_SYNC',
+        payload: nextState,
+        queue: pendingQueueRef.current,
+      });
+    };
+
     const unsubInv = onSnapshot(
       makeSharedQuery('inventory'),
       (snap) => {
-        const items = snap.docs.map((d) => {
+        const cloudItems = snap.docs.map((d) => {
           const data = d.data();
           return {
             id: d.id,
@@ -615,13 +690,19 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             reorderLevel: Number(data.reorderLevel) || 0,
             supplier: data.supplier || '',
             notes: data.notes || '',
-            imageUrl:
-              typeof data.imageUrl === 'string'
-                ? data.imageUrl
-                : DEFAULT_SEED_IMAGES_BY_ID[d.id] || '',
           } as InventoryItem;
         });
-        setStore((prev) => ({ ...prev, inventory: items }));
+        setStore((prev) => {
+          const items = mergeCollectionWithPending(
+            cloudItems,
+            prev.inventory,
+            pendingQueueRef.current,
+            'inventory'
+          );
+          const next = { ...prev, inventory: items };
+          syncLocalMirror(next);
+          return next;
+        });
         setLoadingData(false);
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       },
@@ -631,29 +712,37 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubSales = onSnapshot(
       makeSharedQuery('sales'),
       (snap) => {
-        const items = snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              storeId: data.storeId,
-              receiptNumber: data.receiptNumber,
-              items: data.items || [],
-              subtotal: Number(data.subtotal) || 0,
-              discount: Number(data.discount) || 0,
-              total: Number(data.total) || 0,
-              totalCost: Number(data.totalCost) || 0,
-              paymentMethod: data.paymentMethod,
-              status: data.status,
-              customerName: data.customerName || '',
-              customerPhone: data.customerPhone || '',
-              cashierName: data.cashierName || '',
-              saleDate: data.saleDate || '',
-              createdByEmail: data.createdByEmail || '',
-            } as SaleRecord;
-          })
-          .sort((a, b) => (b.saleDate > a.saleDate ? 1 : -1));
-        setStore((prev) => ({ ...prev, sales: items }));
+        const cloudItems = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            storeId: data.storeId,
+            receiptNumber: data.receiptNumber,
+            items: data.items || [],
+            subtotal: Number(data.subtotal) || 0,
+            discount: Number(data.discount) || 0,
+            total: Number(data.total) || 0,
+            totalCost: Number(data.totalCost) || 0,
+            paymentMethod: data.paymentMethod,
+            status: data.status,
+            customerName: data.customerName || '',
+            customerPhone: data.customerPhone || '',
+            cashierName: data.cashierName || '',
+            saleDate: data.saleDate || '',
+            createdByEmail: data.createdByEmail || '',
+          } as SaleRecord;
+        });
+        setStore((prev) => {
+          const items = mergeCollectionWithPending(
+            cloudItems,
+            prev.sales,
+            pendingQueueRef.current,
+            'sales'
+          ).sort((a, b) => (b.saleDate > a.saleDate ? 1 : -1));
+          const next = { ...prev, sales: items };
+          syncLocalMirror(next);
+          return next;
+        });
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'sales')
@@ -662,25 +751,33 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubPurchases = onSnapshot(
       makeSharedQuery('purchases'),
       (snap) => {
-        const items = snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              storeId: data.storeId,
-              invoiceNumber: data.invoiceNumber,
-              supplierName: data.supplierName,
-              items: data.items || [],
-              totalCost: Number(data.totalCost) || 0,
-              paymentStatus: data.paymentStatus,
-              paymentMethod: data.paymentMethod,
-              notes: data.notes || '',
-              purchaseDate: data.purchaseDate || '',
-              recordedBy: data.recordedBy || '',
-            } as PurchaseRecord;
-          })
-          .sort((a, b) => (b.purchaseDate > a.purchaseDate ? 1 : -1));
-        setStore((prev) => ({ ...prev, purchases: items }));
+        const cloudItems = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            storeId: data.storeId,
+            invoiceNumber: data.invoiceNumber,
+            supplierName: data.supplierName,
+            items: data.items || [],
+            totalCost: Number(data.totalCost) || 0,
+            paymentStatus: data.paymentStatus,
+            paymentMethod: data.paymentMethod,
+            notes: data.notes || '',
+            purchaseDate: data.purchaseDate || '',
+            recordedBy: data.recordedBy || '',
+          } as PurchaseRecord;
+        });
+        setStore((prev) => {
+          const items = mergeCollectionWithPending(
+            cloudItems,
+            prev.purchases,
+            pendingQueueRef.current,
+            'purchases'
+          ).sort((a, b) => (b.purchaseDate > a.purchaseDate ? 1 : -1));
+          const next = { ...prev, purchases: items };
+          syncLocalMirror(next);
+          return next;
+        });
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'purchases')
@@ -689,29 +786,37 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubDebts = onSnapshot(
       makeSharedQuery('debts'),
       (snap) => {
-        const items = snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              storeId: data.storeId,
-              customerName: data.customerName,
-              customerPhone: data.customerPhone || '',
-              saleId: data.saleId || '',
-              description: data.description || '',
-              totalAmount: Number(data.totalAmount) || 0,
-              paidAmount: Number(data.paidAmount) || 0,
-              balance: Number(data.balance) || 0,
-              status: data.status,
-              dueDate: data.dueDate || '',
-              issuedDate: data.issuedDate || '',
-              payments: data.payments || [],
-            } as DebtRecord;
-          })
-          .sort((a, b) =>
+        const cloudItems = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            storeId: data.storeId,
+            customerName: data.customerName,
+            customerPhone: data.customerPhone || '',
+            saleId: data.saleId || '',
+            description: data.description || '',
+            totalAmount: Number(data.totalAmount) || 0,
+            paidAmount: Number(data.paidAmount) || 0,
+            balance: Number(data.balance) || 0,
+            status: data.status,
+            dueDate: data.dueDate || '',
+            issuedDate: data.issuedDate || '',
+            payments: data.payments || [],
+          } as DebtRecord;
+        });
+        setStore((prev) => {
+          const items = mergeCollectionWithPending(
+            cloudItems,
+            prev.debts,
+            pendingQueueRef.current,
+            'debts'
+          ).sort((a, b) =>
             a.status === b.status ? (b.issuedDate > a.issuedDate ? 1 : -1) : a.status === 'open' ? -1 : 1
           );
-        setStore((prev) => ({ ...prev, debts: items }));
+          const next = { ...prev, debts: items };
+          syncLocalMirror(next);
+          return next;
+        });
         setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'debts')
@@ -761,15 +866,269 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
 
+    const unsubInSync = onSnapshotsInSync(db, () => {
+      setIsCloudSyncing(false);
+      setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    });
+
     return () => {
       unsubInv();
       unsubSales();
       unsubPurchases();
       unsubDebts();
       unsubStaffPub();
+      unsubInSync();
       if (unsubStaffPriv) unsubStaffPriv();
     };
   }, [authReady, user, accessStatus, storeConfig?.id, signedInEmail, currentUserRole]);
+
+  // Step 3: Automatic Background Autosync (flushes offline/pre-auth mutations & keeps timestamps fresh)
+  const flushPendingSyncQueue = useCallback(async () => {
+    if (!authReady || !user || accessStatus !== 'authorized' || !storeConfig || !isOnline) {
+      return;
+    }
+    const queue = pendingQueueRef.current;
+    if (queue.length === 0 || flushingQueueRef.current) return;
+
+    flushingQueueRef.current = true;
+    setIsCloudSyncing(true);
+    const completedKeys = new Set<string>();
+    const currentStore = storeRef.current;
+
+    try {
+      for (const entry of queue) {
+        try {
+          if (entry.collection === 'inventory') {
+            const ref = doc(db, 'inventory', entry.docId);
+            if (entry.op === 'delete') {
+              if (currentUserRole === 'Admin') {
+                await deleteDoc(ref);
+              }
+              completedKeys.add(entry.key);
+            } else {
+              const item = currentStore.inventory.find((i) => i.id === entry.docId);
+              if (!item) {
+                completedKeys.add(entry.key);
+                continue;
+              }
+              const existingSnap = await getDoc(ref);
+              if (existingSnap.exists()) {
+                if (canPerformRoleAction(currentUserRole, 'inventory_edit')) {
+                  await updateDoc(ref, {
+                    sku: item.sku,
+                    barcode: item.barcode,
+                    name: item.name,
+                    category: item.category,
+                    costPrice: item.costPrice,
+                    retailPrice: item.retailPrice,
+                    quantity: item.quantity,
+                    reorderLevel: item.reorderLevel,
+                    supplier: item.supplier,
+                    notes: item.notes,
+                    updatedAt: serverTimestamp(),
+                  });
+                } else {
+                  await updateDoc(ref, {
+                    quantity: item.quantity,
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              } else if (canPerformRoleAction(currentUserRole, 'inventory_edit')) {
+                await setDoc(ref, {
+                  ...item,
+                  storeId: STORE_ID,
+                  memberEmails: currentMemberEmails,
+                  createdByUid: user.uid,
+                  createdByEmail: signedInEmail,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              completedKeys.add(entry.key);
+            }
+          } else if (entry.collection === 'sales') {
+            const ref = doc(db, 'sales', entry.docId);
+            if (entry.op === 'delete') {
+              if (currentUserRole === 'Admin') {
+                await deleteDoc(ref);
+              }
+              completedKeys.add(entry.key);
+            } else {
+              const sale = currentStore.sales.find((s) => s.id === entry.docId);
+              if (!sale) {
+                completedKeys.add(entry.key);
+                continue;
+              }
+              const existingSnap = await getDoc(ref);
+              if (!existingSnap.exists()) {
+                await setDoc(ref, {
+                  ...sale,
+                  storeId: STORE_ID,
+                  status: 'completed',
+                  memberEmails: currentMemberEmails,
+                  createdByUid: user.uid,
+                  createdByEmail: signedInEmail,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+                if (sale.status === 'voided' && canPerformRoleAction(currentUserRole, 'void_sale')) {
+                  await updateDoc(ref, {
+                    status: 'voided',
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              } else if (
+                sale.status === 'voided' &&
+                existingSnap.data()?.status === 'completed' &&
+                canPerformRoleAction(currentUserRole, 'void_sale')
+              ) {
+                await updateDoc(ref, {
+                  status: 'voided',
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              completedKeys.add(entry.key);
+            }
+          } else if (entry.collection === 'purchases') {
+            const ref = doc(db, 'purchases', entry.docId);
+            if (entry.op === 'delete') {
+              if (currentUserRole === 'Admin') {
+                await deleteDoc(ref);
+              }
+              completedKeys.add(entry.key);
+            } else {
+              const po = currentStore.purchases.find((p) => p.id === entry.docId);
+              if (!po) {
+                completedKeys.add(entry.key);
+                continue;
+              }
+              if (canPerformRoleAction(currentUserRole, 'purchases')) {
+                const existingSnap = await getDoc(ref);
+                if (existingSnap.exists()) {
+                  if (
+                    existingSnap.data()?.paymentStatus === 'Supplier Credit' &&
+                    po.paymentStatus === 'Paid'
+                  ) {
+                    await updateDoc(ref, {
+                      paymentStatus: po.paymentStatus,
+                      paymentMethod: po.paymentMethod,
+                      notes: po.notes,
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                } else {
+                  await setDoc(ref, {
+                    ...po,
+                    storeId: STORE_ID,
+                    memberEmails: currentMemberEmails,
+                    createdByUid: user.uid,
+                    createdByEmail: signedInEmail,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              }
+              completedKeys.add(entry.key);
+            }
+          } else if (entry.collection === 'debts') {
+            const ref = doc(db, 'debts', entry.docId);
+            if (entry.op === 'delete') {
+              if (currentUserRole === 'Admin') {
+                await deleteDoc(ref);
+              }
+              completedKeys.add(entry.key);
+            } else {
+              const debt = currentStore.debts.find((d) => d.id === entry.docId);
+              if (!debt) {
+                completedKeys.add(entry.key);
+                continue;
+              }
+              const existingSnap = await getDoc(ref);
+              if (existingSnap.exists()) {
+                if (existingSnap.data()?.status === 'open') {
+                  await updateDoc(ref, {
+                    paidAmount: debt.paidAmount,
+                    balance: debt.balance,
+                    status: debt.status,
+                    payments: debt.payments,
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              } else {
+                await setDoc(ref, {
+                  ...debt,
+                  storeId: STORE_ID,
+                  memberEmails: currentMemberEmails,
+                  createdByUid: user.uid,
+                  createdByEmail: signedInEmail,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              completedKeys.add(entry.key);
+            }
+          } else if (entry.collection === 'staff') {
+            completedKeys.add(entry.key);
+          }
+        } catch {
+          // Leave entry queued so the next autosync cycle retries cleanly
+        }
+      }
+
+      if (completedKeys.size > 0) {
+        const nextQueue = removeSyncedKeys(pendingQueueRef.current, completedKeys);
+        savePendingSyncQueue(nextQueue);
+        setPendingSyncQueue(nextQueue);
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        if (nextQueue.length === 0) {
+          notify('success', `Auto-synced ${completedKeys.size} local change(s) to shared database.`);
+        }
+      }
+    } finally {
+      flushingQueueRef.current = false;
+      setIsCloudSyncing(false);
+    }
+  }, [
+    accessStatus,
+    authReady,
+    currentMemberEmails,
+    currentUserRole,
+    isOnline,
+    notify,
+    signedInEmail,
+    storeConfig,
+    user,
+  ]);
+
+  useEffect(() => {
+    void flushPendingSyncQueue();
+  }, [flushPendingSyncQueue, pendingSyncQueue.length]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void flushPendingSyncQueue();
+        if (user && isOnline) {
+          setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        }
+      }
+    };
+    const interval = window.setInterval(() => {
+      void flushPendingSyncQueue();
+      if (user && isOnline) {
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      }
+    }, 25000);
+
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+    };
+  }, [flushPendingSyncQueue, isOnline, user]);
 
   // Propagates updated memberEmails & adminEmails across all shared store documents
   const propagateMembershipCloud = useCallback(
@@ -888,35 +1247,9 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           code === 'auth/admin-restricted-operation' ||
           code === 'auth/network-request-failed';
 
+        // Check local shared terminal staff directory if Email/Password provider is not yet enabled in Firebase Console
+        // or if this terminal is operating in local shared workspace mode
         const localMatch = authenticateLocalStaff(store.staff, normalized, secret);
-
-        // If Email/Password is enabled in Firebase Console but this bootstrapped admin
-        // hasn't registered on the new Firebase project yet, provision & connect to cloud directly.
-        if (
-          localMatch.ok &&
-          isBootstrappedAdminEmail(normalized) &&
-          (code === 'auth/user-not-found' || code === 'auth/invalid-credential')
-        ) {
-          try {
-            const cred = await createUserWithEmailAndPassword(auth, normalized, authPassword);
-            await updateProfile(cred.user, { displayName: localMatch.staff.name });
-            setEnteredApp(true);
-            notify('success', 'Signed in — connected to shared ELA Jewelry cloud database.');
-            return { ok: true, mode: 'cloud' };
-          } catch (provErr) {
-            const provCode =
-              typeof provErr === 'object' && provErr !== null && 'code' in provErr
-                ? String((provErr as { code?: unknown }).code)
-                : '';
-            if (provCode === 'auth/email-already-in-use') {
-              return {
-                ok: false,
-                error: 'Incorrect password or 4-digit PIN for this cloud account.',
-              };
-            }
-          }
-        }
-
         if (localMatch.ok) {
           setActiveLocalStaffId(localMatch.staff.id);
           try {
@@ -930,10 +1263,8 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
           setEnteredApp(true);
           notify(
-            providerDisabled ? 'info' : 'success',
-            providerDisabled
-              ? `Signed in locally as ${localMatch.staff.name}. Enable Email/Password in Firebase Console to sync without Google Sign-In.`
-              : `Signed in as ${localMatch.staff.name} (${localMatch.staff.role}) on ELA Jewelry Terminal.`
+            'success',
+            `Signed in as ${localMatch.staff.name} (${localMatch.staff.role}) on ELA Jewelry Terminal.`
           );
           return {
             ok: true,
@@ -1115,7 +1446,16 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const seedCloudCatalog = useCallback(async () => {
     const seed = createSeedData(user?.uid || 'demo-ela-owner');
     if (!user) {
-      commitLocalStore(() => seed);
+      const now = Date.now();
+      commitLocalStore(
+        () => seed,
+        seed.inventory.map((item) => ({
+          collection: 'inventory',
+          docId: item.id,
+          op: 'upsert',
+          updatedAtMs: now,
+        }))
+      );
       notify('success', 'ELA Jewelry boutique catalog restored.');
       return;
     }
@@ -1137,7 +1477,6 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             reorderLevel: item.reorderLevel,
             supplier: item.supplier,
             notes: item.notes,
-            imageUrl: item.imageUrl || '',
             memberEmails: currentMemberEmails,
             createdByUid: user.uid,
             createdByEmail: signedInEmail,
@@ -1170,14 +1509,16 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reorderLevel: Math.max(0, Math.floor(Number(input.reorderLevel) || 0)),
         supplier: sanitizeText(input.supplier, 100),
         notes: sanitizeText(input.notes, 300),
-        imageUrl: sanitizeImageUrl(input.imageUrl || ''),
       };
 
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          inventory: [item, ...prev.inventory],
-        }));
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            inventory: [item, ...prev.inventory],
+          }),
+          [{ collection: 'inventory', docId: id, op: 'upsert', updatedAtMs: Date.now() }]
+        );
         notify('success', `Recorded "${item.name}" in shared inventory.`);
         return item;
       }
@@ -1217,13 +1558,15 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cleaned.reorderLevel = Math.max(0, Math.floor(Number(input.reorderLevel) || 0));
       if (input.supplier !== undefined) cleaned.supplier = sanitizeText(input.supplier, 100);
       if (input.notes !== undefined) cleaned.notes = sanitizeText(input.notes, 300);
-      if (input.imageUrl !== undefined) cleaned.imageUrl = sanitizeImageUrl(input.imageUrl);
 
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          inventory: prev.inventory.map((it) => (it.id === id ? { ...it, ...cleaned } : it)),
-        }));
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            inventory: prev.inventory.map((it) => (it.id === id ? { ...it, ...cleaned } : it)),
+          }),
+          [{ collection: 'inventory', docId: id, op: 'upsert', updatedAtMs: Date.now() }]
+        );
         notify('success', 'Inventory item updated.');
         return;
       }
@@ -1248,12 +1591,15 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextQty = Math.max(0, target.quantity + delta);
 
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          inventory: prev.inventory.map((it) =>
-            it.id === id ? { ...it, quantity: nextQty } : it
-          ),
-        }));
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            inventory: prev.inventory.map((it) =>
+              it.id === id ? { ...it, quantity: nextQty } : it
+            ),
+          }),
+          [{ collection: 'inventory', docId: id, op: 'upsert', updatedAtMs: Date.now() }]
+        );
         notify('success', `Adjusted "${target.name}" stock to ${nextQty}.`);
         return;
       }
@@ -1274,10 +1620,13 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteInventoryItem = useCallback(
     async (id: string) => {
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          inventory: prev.inventory.filter((it) => it.id !== id),
-        }));
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            inventory: prev.inventory.filter((it) => it.id !== id),
+          }),
+          [{ collection: 'inventory', docId: id, op: 'delete', updatedAtMs: Date.now() }]
+        );
         notify('info', 'Item removed from inventory.');
         return;
       }
@@ -1290,6 +1639,156 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     },
     [commitLocalStore, notify, user]
+  );
+
+  const bulkImportInventoryItems = useCallback(
+    async (
+      inputs: NewItemInput[],
+      duplicatePolicy: 'skip' | 'restock'
+    ): Promise<{ added: number; updated: number; skipped: number }> => {
+      const existingBySku = new Map<string, InventoryItem>();
+      for (const item of store.inventory) {
+        existingBySku.set(item.sku.trim().toLowerCase(), item);
+      }
+
+      const toCreate: InventoryItem[] = [];
+      const toUpdate: InventoryItem[] = [];
+      let skipped = 0;
+
+      for (const raw of inputs) {
+        const cleanSku = sanitizeText(raw.sku, 40);
+        const cleanName = sanitizeText(raw.name, 120);
+        if (!cleanSku || !cleanName) {
+          skipped += 1;
+          continue;
+        }
+
+        const key = cleanSku.toLowerCase();
+        const existing = existingBySku.get(key);
+        const costPrice = roundMoney(Math.max(0, Number(raw.costPrice) || 0));
+        const retailPrice = roundMoney(Math.max(0, Number(raw.retailPrice) || 0));
+        const qty = Math.max(0, Math.floor(Number(raw.quantity) || 0));
+        const reorderLevel = Math.max(0, Math.floor(Number(raw.reorderLevel) || 0));
+
+        if (existing) {
+          if (duplicatePolicy === 'skip') {
+            skipped += 1;
+            continue;
+          }
+          const updatedItem: InventoryItem = {
+            ...existing,
+            sku: cleanSku,
+            barcode: sanitizeText(raw.barcode || existing.barcode || cleanSku, 40),
+            name: cleanName,
+            category: raw.category,
+            costPrice,
+            retailPrice,
+            quantity: existing.quantity + qty,
+            reorderLevel,
+            supplier: sanitizeText(raw.supplier || existing.supplier, 100),
+            notes: sanitizeText(raw.notes || existing.notes, 300),
+          };
+          existingBySku.set(key, updatedItem);
+          toUpdate.push(updatedItem);
+        } else {
+          const id = generateId('inv');
+          const created: InventoryItem = {
+            id,
+            storeId: STORE_ID,
+            sku: cleanSku,
+            barcode: sanitizeText(raw.barcode || cleanSku, 40),
+            name: cleanName,
+            category: raw.category,
+            costPrice,
+            retailPrice,
+            quantity: qty,
+            reorderLevel,
+            supplier: sanitizeText(raw.supplier, 100),
+            notes: sanitizeText(raw.notes, 300),
+          };
+          existingBySku.set(key, created);
+          toCreate.push(created);
+        }
+      }
+
+      if (toCreate.length === 0 && toUpdate.length === 0) {
+        notify('info', `No new items imported (${skipped} skipped).`);
+        return { added: 0, updated: 0, skipped };
+      }
+
+      const updateMap = new Map(toUpdate.map((u) => [u.id, u]));
+
+      if (!user) {
+        const now = Date.now();
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            inventory: [
+              ...toCreate,
+              ...prev.inventory.map((it) => updateMap.get(it.id) || it),
+            ],
+          }),
+          [
+            ...toCreate.map((it) => ({
+              collection: 'inventory' as const,
+              docId: it.id,
+              op: 'upsert' as const,
+              updatedAtMs: now,
+            })),
+            ...toUpdate.map((it) => ({
+              collection: 'inventory' as const,
+              docId: it.id,
+              op: 'upsert' as const,
+              updatedAtMs: now,
+            })),
+          ]
+        );
+        notify(
+          'success',
+          `Bulk import complete: ${toCreate.length} added, ${toUpdate.length} restocked${skipped ? `, ${skipped} skipped` : ''}.`
+        );
+        return { added: toCreate.length, updated: toUpdate.length, skipped };
+      }
+
+      try {
+        const ops: Array<(batch: WriteBatch) => void> = [
+          ...toCreate.map((item) => (batch: WriteBatch) =>
+            batch.set(doc(db, 'inventory', item.id), {
+              ...item,
+              memberEmails: currentMemberEmails,
+              createdByUid: user.uid,
+              createdByEmail: signedInEmail,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          ),
+          ...toUpdate.map((item) => (batch: WriteBatch) =>
+            batch.update(doc(db, 'inventory', item.id), {
+              sku: item.sku,
+              barcode: item.barcode,
+              name: item.name,
+              category: item.category,
+              costPrice: item.costPrice,
+              retailPrice: item.retailPrice,
+              quantity: item.quantity,
+              reorderLevel: item.reorderLevel,
+              supplier: item.supplier,
+              notes: item.notes,
+              updatedAt: serverTimestamp(),
+            })
+          ),
+        ];
+        await commitChunked(ops);
+        notify(
+          'success',
+          `Synced bulk import: ${toCreate.length} added, ${toUpdate.length} updated${skipped ? `, ${skipped} skipped` : ''}.`
+        );
+        return { added: toCreate.length, updated: toUpdate.length, skipped };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'inventory');
+      }
+    },
+    [commitLocalStore, currentMemberEmails, notify, signedInEmail, store.inventory, user]
   );
 
   // 2 & 5. Record Sale + Atomic Inventory Deduction (+ Optional Credit Tab)
@@ -1361,12 +1860,35 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          inventory: updatedInventory,
-          sales: [sale, ...prev.sales],
-          debts: createdDebt ? [createdDebt, ...prev.debts] : prev.debts,
-        }));
+        const now = Date.now();
+        const syncOps = [
+          { collection: 'sales' as const, docId: saleId, op: 'upsert' as const, updatedAtMs: now },
+          ...sale.items.map((line) => ({
+            collection: 'inventory' as const,
+            docId: line.itemId,
+            op: 'upsert' as const,
+            updatedAtMs: now,
+          })),
+          ...(createdDebt
+            ? [
+                {
+                  collection: 'debts' as const,
+                  docId: createdDebt.id,
+                  op: 'upsert' as const,
+                  updatedAtMs: now,
+                },
+              ]
+            : []),
+        ];
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            inventory: updatedInventory,
+            sales: [sale, ...prev.sales],
+            debts: createdDebt ? [createdDebt, ...prev.debts] : prev.debts,
+          }),
+          syncOps
+        );
         notify('success', `Sale ${receiptNumber} completed — inventory updated.`);
         return sale;
       }
@@ -1419,16 +1941,28 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!target || target.status === 'voided') return;
 
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          sales: prev.sales.map((s) => (s.id === saleId ? { ...s, status: 'voided' } : s)),
-          inventory: prev.inventory.map((it) => {
-            const returnedQty = target.items
-              .filter((li) => li.itemId === it.id)
-              .reduce((sum, li) => sum + li.quantity, 0);
-            return returnedQty > 0 ? { ...it, quantity: it.quantity + returnedQty } : it;
+        const now = Date.now();
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            sales: prev.sales.map((s) => (s.id === saleId ? { ...s, status: 'voided' } : s)),
+            inventory: prev.inventory.map((it) => {
+              const returnedQty = target.items
+                .filter((li) => li.itemId === it.id)
+                .reduce((sum, li) => sum + li.quantity, 0);
+              return returnedQty > 0 ? { ...it, quantity: it.quantity + returnedQty } : it;
+            }),
           }),
-        }));
+          [
+            { collection: 'sales', docId: saleId, op: 'upsert', updatedAtMs: now },
+            ...target.items.map((line) => ({
+              collection: 'inventory' as const,
+              docId: line.itemId,
+              op: 'upsert' as const,
+              updatedAtMs: now,
+            })),
+          ]
+        );
         notify('info', `Sale ${target.receiptNumber} voided and stock restored.`);
         return;
       }
@@ -1487,11 +2021,23 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
 
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          inventory: updatedInventory,
-          purchases: [purchase, ...prev.purchases],
-        }));
+        const now = Date.now();
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            inventory: updatedInventory,
+            purchases: [purchase, ...prev.purchases],
+          }),
+          [
+            { collection: 'purchases', docId: purchaseId, op: 'upsert', updatedAtMs: now },
+            ...purchase.items.map((line) => ({
+              collection: 'inventory' as const,
+              docId: line.itemId,
+              op: 'upsert' as const,
+              updatedAtMs: now,
+            })),
+          ]
+        );
         notify('success', `Purchase ${purchase.invoiceNumber} recorded — stock incremented.`);
         return purchase;
       }
@@ -1534,12 +2080,15 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       method: Exclude<PurchasePaymentMethod, 'Supplier Credit'>
     ) => {
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          purchases: prev.purchases.map((p) =>
-            p.id === purchaseId ? { ...p, paymentStatus: 'Paid', paymentMethod: method } : p
-          ),
-        }));
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            purchases: prev.purchases.map((p) =>
+              p.id === purchaseId ? { ...p, paymentStatus: 'Paid', paymentMethod: method } : p
+            ),
+          }),
+          [{ collection: 'purchases', docId: purchaseId, op: 'upsert', updatedAtMs: Date.now() }]
+        );
         notify('success', 'Supplier invoice marked as Paid.');
         return;
       }
@@ -1598,7 +2147,10 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
 
       if (!user) {
-        commitLocalStore((prev) => ({ ...prev, debts: [record, ...prev.debts] }));
+        commitLocalStore(
+          (prev) => ({ ...prev, debts: [record, ...prev.debts] }),
+          [{ collection: 'debts', docId: id, op: 'upsert', updatedAtMs: Date.now() }]
+        );
         notify('success', `Opened credit tab for ${record.customerName}.`);
         return record;
       }
@@ -1645,10 +2197,13 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (!user) {
-        commitLocalStore((prev) => ({
-          ...prev,
-          debts: prev.debts.map((d) => (d.id === debtId ? updatedDebt : d)),
-        }));
+        commitLocalStore(
+          (prev) => ({
+            ...prev,
+            debts: prev.debts.map((d) => (d.id === debtId ? updatedDebt : d)),
+          }),
+          [{ collection: 'debts', docId: debtId, op: 'upsert', updatedAtMs: Date.now() }]
+        );
         notify(
           'success',
           updatedDebt.status === 'settled'
@@ -1851,7 +2406,7 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteStaffMember = useCallback(
     async (staffId: string) => {
       const target = store.staff.find((m) => m.id === staffId);
-      if (target && isBootstrappedAdminEmail(target.email)) {
+      if (target && normalizeEmail(target.email) === OWNER_ADMIN_EMAIL) {
         notify('error', 'The primary store owner account cannot be deleted.');
         return;
       }
@@ -1936,7 +2491,30 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const clearedSettledDebts = settledDebts.length;
 
     if (!user) {
-      commitLocalStore((prev) => applyYearlyReset(prev));
+      const now = Date.now();
+      commitLocalStore(
+        (prev) => applyYearlyReset(prev),
+        [
+          ...store.sales.map((s) => ({
+            collection: 'sales' as const,
+            docId: s.id,
+            op: 'delete' as const,
+            updatedAtMs: now,
+          })),
+          ...store.purchases.map((p) => ({
+            collection: 'purchases' as const,
+            docId: p.id,
+            op: 'delete' as const,
+            updatedAtMs: now,
+          })),
+          ...settledDebts.map((d) => ({
+            collection: 'debts' as const,
+            docId: d.id,
+            op: 'delete' as const,
+            updatedAtMs: now,
+          })),
+        ]
+      );
       notify(
         'success',
         `Yearly Reset complete. Cleared ${clearedSales} sales, ${clearedPurchases} purchases & ${clearedSettledDebts} settled tabs. Current inventory & open tabs preserved.`
@@ -1973,8 +2551,35 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         null;
 
       if (!user) {
-        commitLocalStore((prev) =>
-          applyFullReset(prev, includeStaff ? undefined : primaryAdmin?.id)
+        const now = Date.now();
+        commitLocalStore(
+          (prev) => applyFullReset(prev, includeStaff ? undefined : primaryAdmin?.id),
+          [
+            ...store.inventory.map((item) => ({
+              collection: 'inventory' as const,
+              docId: item.id,
+              op: 'delete' as const,
+              updatedAtMs: now,
+            })),
+            ...store.sales.map((s) => ({
+              collection: 'sales' as const,
+              docId: s.id,
+              op: 'delete' as const,
+              updatedAtMs: now,
+            })),
+            ...store.purchases.map((p) => ({
+              collection: 'purchases' as const,
+              docId: p.id,
+              op: 'delete' as const,
+              updatedAtMs: now,
+            })),
+            ...store.debts.map((d) => ({
+              collection: 'debts' as const,
+              docId: d.id,
+              op: 'delete' as const,
+              updatedAtMs: now,
+            })),
+          ]
         );
         notify('info', 'Full system reset completed. All shared POS ledgers cleared.');
         return;
@@ -1992,21 +2597,18 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...store.debts.map((d) => (batch: WriteBatch) => batch.delete(doc(db, 'debts', d.id))),
         ];
         if (includeStaff) {
-          const retainedAdmins = Array.from(
-            new Set([OWNER_ADMIN_EMAIL, ...(signedInEmail ? [signedInEmail] : [])])
-          );
           for (const m of store.staff) {
-            if (isBootstrappedAdminEmail(m.email)) continue;
+            if (normalizeEmail(m.email) === OWNER_ADMIN_EMAIL) continue;
             ops.push((batch) => batch.delete(doc(db, 'staff_private', m.id)));
             ops.push((batch) => batch.delete(doc(db, 'staff_members', m.id)));
           }
           ops.push((batch) =>
             batch.update(doc(db, 'store_config', STORE_ID), {
               storeName: 'ELA Jewelry',
-              adminEmails: retainedAdmins,
+              adminEmails: [OWNER_ADMIN_EMAIL],
               managerEmails: [],
               cashierEmails: [],
-              memberEmails: retainedAdmins,
+              memberEmails: [OWNER_ADMIN_EMAIL],
               updatedAt: serverTimestamp(),
             })
           );
@@ -2039,6 +2641,8 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       storeConfig,
       authorizedMemberCount,
       syncMode,
+      autoSyncStatus,
+      pendingSyncCount,
       enteredApp,
       loadingData,
       lastSyncedAt,
@@ -2048,8 +2652,6 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       debts: store.debts,
       staff: store.staff,
       activeCashierName,
-      activeLocalStaffId,
-      switchLocalStaff,
       toast,
       dismissToast,
       notify,
@@ -2062,6 +2664,7 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       enterDemoWorkspace,
       seedCloudCatalog,
       addInventoryItem,
+      bulkImportInventoryItems,
       updateInventoryItem,
       adjustInventoryQuantity,
       deleteInventoryItem,
@@ -2088,13 +2691,13 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       storeConfig,
       authorizedMemberCount,
       syncMode,
+      autoSyncStatus,
+      pendingSyncCount,
       enteredApp,
       loadingData,
       lastSyncedAt,
       store,
       activeCashierName,
-      activeLocalStaffId,
-      switchLocalStaff,
       toast,
       dismissToast,
       notify,
@@ -2107,6 +2710,7 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       enterDemoWorkspace,
       seedCloudCatalog,
       addInventoryItem,
+      bulkImportInventoryItems,
       updateInventoryItem,
       adjustInventoryQuantity,
       deleteInventoryItem,

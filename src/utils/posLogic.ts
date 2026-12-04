@@ -460,6 +460,90 @@ export function generateDebtReport(debts: DebtRecord[], range: DateRange): DebtR
   };
 }
 
+export interface DailySalesPoint {
+  date: string;
+  label: string;
+  revenue: number;
+  profit: number;
+  count: number;
+}
+
+export interface DashboardMetrics {
+  salesReport: SalesReportResult;
+  purchaseReport: PurchaseReportResult;
+  valuation: InventoryValuationResult;
+  debtReport: DebtReportResult;
+  avgOrderValue: number;
+  dailySeries: DailySalesPoint[];
+  recentSales: SaleRecord[];
+  lowStockItems: InventoryItem[];
+  openDebtTabs: DebtRecord[];
+}
+
+export function buildDashboardMetrics(
+  state: PosStoreState,
+  range: DateRange
+): DashboardMetrics {
+  const salesReport = generateSalesReport(state.sales, range);
+  const purchaseReport = generatePurchaseReport(state.purchases, range);
+  const valuation = calculateInventoryValuation(state.inventory);
+  const debtReport = generateDebtReport(state.debts, range);
+
+  const avgOrderValue =
+    salesReport.transactionCount > 0
+      ? roundMoney(salesReport.grossRevenue / salesReport.transactionCount)
+      : 0;
+
+  const dailyMap = new Map<string, { revenue: number; profit: number; count: number }>();
+  for (const sale of salesReport.sales) {
+    const day = sale.saleDate.slice(0, 10);
+    if (!day) continue;
+    const prev = dailyMap.get(day) ?? { revenue: 0, profit: 0, count: 0 };
+    dailyMap.set(day, {
+      revenue: roundMoney(prev.revenue + sale.total),
+      profit: roundMoney(prev.profit + (sale.total - sale.totalCost)),
+      count: prev.count + 1,
+    });
+  }
+
+  const dailySeries: DailySalesPoint[] = Array.from(dailyMap.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .slice(-14)
+    .map(([date, stats]) => ({
+      date,
+      label: date.slice(5),
+      revenue: stats.revenue,
+      profit: stats.profit,
+      count: stats.count,
+    }));
+
+  const recentSales = [...state.sales]
+    .sort((a, b) => (b.saleDate > a.saleDate ? 1 : -1))
+    .slice(0, 5);
+
+  const lowStockItems = state.inventory
+    .filter((item) => item.quantity <= item.reorderLevel)
+    .sort((a, b) => a.quantity - b.quantity)
+    .slice(0, 6);
+
+  const openDebtTabs = state.debts
+    .filter((d) => d.status === 'open' && d.balance > 0)
+    .sort((a, b) => b.balance - a.balance)
+    .slice(0, 5);
+
+  return {
+    salesReport,
+    purchaseReport,
+    valuation,
+    debtReport,
+    avgOrderValue,
+    dailySeries,
+    recentSales,
+    lowStockItems,
+    openDebtTabs,
+  };
+}
+
 /**
  * 9.2 Yearly Reset:
  * Clears Sales history, Purchase history, and Settled debt tabs,

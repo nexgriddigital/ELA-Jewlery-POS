@@ -200,6 +200,7 @@ export interface DateRange {
 }
 
 export type ActiveView =
+  | 'dashboard'
   | 'pos'
   | 'sales'
   | 'inventory'
@@ -211,6 +212,7 @@ export type ActiveView =
   | 'reset';
 
 export type SyncMode = 'cloud' | 'local';
+export type AutoSyncStatus = 'synced' | 'syncing' | 'pending' | 'offline';
 
 export interface PosStoreState {
   inventory: InventoryItem[];

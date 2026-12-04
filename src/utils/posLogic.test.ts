@@ -411,18 +411,91 @@ test('validateTerminalSecret, toFirebaseAuthPassword, and authenticateLocalStaff
   assert.equal(revoked.ok, false);
 });
 
-test('sanitizeImageUrl allows safe URLs and data URIs while blocking unsafe schemes', async () => {
-  const { sanitizeImageUrl } = await import('./posLogic');
-  assert.equal(
-    sanitizeImageUrl('./src/assets/images/gold_rope_chain.jpg'),
-    './src/assets/images/gold_rope_chain.jpg'
-  );
-  assert.equal(sanitizeImageUrl('https://cdn.example.com/ring.jpg'), 'https://cdn.example.com/ring.jpg');
-  assert.equal(
-    sanitizeImageUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg=='),
-    'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
-  );
-  assert.equal(sanitizeImageUrl('javascript:alert(1)'), '');
-  assert.equal(sanitizeImageUrl('x'.repeat(60000)), '');
+test('buildDashboardMetrics aggregates revenue, profit, daily series, and low stock items', async () => {
+  const { buildDashboardMetrics } = await import('./posLogic');
+  const state: PosStoreState = {
+    inventory: sampleInventory,
+    sales: [
+      {
+        id: 's1',
+        receiptNumber: 'ELA-1',
+        items: [
+          {
+            itemId: 'item_1',
+            sku: 'ELA-GLD-01',
+            name: '18K Gold Rope Chain',
+            category: 'Jewelry',
+            quantity: 1,
+            unitPrice: 240,
+            unitCost: 120,
+            lineTotal: 240,
+          },
+        ],
+        subtotal: 240,
+        discount: 0,
+        total: 240,
+        totalCost: 120,
+        paymentMethod: 'Card',
+        status: 'completed',
+        customerName: 'Sara',
+        customerPhone: '',
+        cashierName: 'Admin',
+        saleDate: '2026-12-01',
+      },
+      {
+        id: 's2',
+        receiptNumber: 'ELA-2',
+        items: [
+          {
+            itemId: 'item_2',
+            sku: 'ELA-PRF-01',
+            name: 'Velvet Oud 100ml',
+            category: 'Perfumes',
+            quantity: 2,
+            unitPrice: 95,
+            unitCost: 40,
+            lineTotal: 190,
+          },
+        ],
+        subtotal: 190,
+        discount: 10,
+        total: 180,
+        totalCost: 80,
+        paymentMethod: 'Cash',
+        status: 'completed',
+        customerName: 'Meron',
+        customerPhone: '',
+        cashierName: 'Admin',
+        saleDate: '2026-12-02',
+      },
+    ],
+    purchases: [],
+    debts: [
+      {
+        id: 'd1',
+        customerName: 'Hana',
+        customerPhone: '',
+        saleId: '',
+        description: 'Tab',
+        totalAmount: 200,
+        paidAmount: 50,
+        balance: 150,
+        status: 'open',
+        dueDate: '2026-12-15',
+        issuedDate: '2026-12-01',
+        payments: [],
+      },
+    ],
+    staff: [],
+  };
+
+  const metrics = buildDashboardMetrics(state, { from: '2026-12-01', to: '2026-12-04' });
+  assert.equal(metrics.salesReport.grossRevenue, 420);
+  assert.equal(metrics.salesReport.netProfit, 220);
+  assert.equal(metrics.avgOrderValue, 210);
+  assert.equal(metrics.dailySeries.length, 2);
+  assert.equal(metrics.lowStockItems.length, 1);
+  assert.equal(metrics.lowStockItems[0].id, 'item_2');
+  assert.equal(metrics.openDebtTabs.length, 1);
 });
 
