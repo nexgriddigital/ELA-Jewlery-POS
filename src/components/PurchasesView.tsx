@@ -168,19 +168,19 @@ export const PurchasesView: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-4">
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Purchase Orders</p>
-          <p className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#231712] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-xl font-semibold text-[#231712] mt-1">
             {purchases.length}
           </p>
         </div>
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Procurement Spend</p>
-          <p className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#231712] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-xl font-semibold text-[#231712] mt-1">
             {formatCurrency(totalSpend)}
           </p>
         </div>
         <div className="col-span-2 sm:col-span-1 bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Outstanding Supplier Credit</p>
-          <p className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#D0311E] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-xl font-semibold text-[#D0311E] mt-1">
             {formatCurrency(unpaidCredit)}
           </p>
         </div>
@@ -366,7 +366,7 @@ export const PurchasesView: React.FC = () => {
                   value={supplierName}
                   onChange={(e) => setSupplierName(e.target.value)}
                   placeholder="e.g., Aurelia Fine Metals"
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
                 />
               </div>
 
@@ -380,7 +380,7 @@ export const PurchasesView: React.FC = () => {
                   required
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
+                  className="w-full px-3 py-2 text-base sm:text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
                 />
               </div>
 
@@ -393,7 +393,7 @@ export const PurchasesView: React.FC = () => {
                   type="date"
                   value={purchaseDate}
                   onChange={(e) => setPurchaseDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
+                  className="w-full px-3 py-2 text-base sm:text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
                 />
               </div>
             </div>
@@ -426,7 +426,7 @@ export const PurchasesView: React.FC = () => {
                       id={`po-item-${idx}`}
                       value={line.itemId}
                       onChange={(e) => updateLine(idx, { itemId: e.target.value })}
-                      className="w-full px-2.5 py-2 sm:py-1.5 text-xs bg-white border border-[#E8DFD3] rounded-md"
+                      className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs bg-white border border-[#E8DFD3] rounded-md"
                     >
                       {inventory.map((it) => (
                         <option key={it.id} value={it.id}>
@@ -446,7 +446,7 @@ export const PurchasesView: React.FC = () => {
                       value={line.quantity}
                       onChange={(e) => updateLine(idx, { quantity: e.target.value })}
                       placeholder="Qty"
-                      className="w-full px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs font-mono tabular-nums bg-white border border-[#E8DFD3] rounded-md"
+                      className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono tabular-nums bg-white border border-[#E8DFD3] rounded-md"
                     />
                   </div>
                   <div className="col-span-5 sm:col-span-3">
@@ -461,7 +461,7 @@ export const PurchasesView: React.FC = () => {
                       value={line.unitCost}
                       onChange={(e) => updateLine(idx, { unitCost: e.target.value })}
                       placeholder="Unit Cost ETB"
-                      className="w-full px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs font-mono tabular-nums bg-white border border-[#E8DFD3] rounded-md"
+                      className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono tabular-nums bg-white border border-[#E8DFD3] rounded-md"
                     />
                   </div>
                   <div className="col-span-2 sm:col-span-1 flex justify-end">
@@ -492,7 +492,7 @@ export const PurchasesView: React.FC = () => {
                     if (next === 'Supplier Credit') setPaymentMethod('Supplier Credit');
                     else if (paymentMethod === 'Supplier Credit') setPaymentMethod('Bank Transfer');
                   }}
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 >
                   <option value="Paid">Paid</option>
                   <option value="Supplier Credit">Supplier Credit (Pay Later)</option>
@@ -508,7 +508,7 @@ export const PurchasesView: React.FC = () => {
                   value={paymentMethod}
                   disabled={paymentStatus === 'Supplier Credit'}
                   onChange={(e) => setPaymentMethod(e.target.value as PurchasePaymentMethod)}
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg disabled:opacity-60"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg disabled:opacity-60"
                 >
                   {PURCHASE_PAYMENT_METHODS.map((m) => (
                     <option key={m} value={m}>

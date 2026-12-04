@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Plus,
@@ -28,7 +28,11 @@ import {
   SaleRecord,
 } from '../types/pos';
 import { computeCartTotals, formatCurrency, getTodayDateString } from '../utils/posLogic';
-import { BarcodeScannerModal, BarcodeScanOutcome } from './BarcodeScannerModal';
+import type { BarcodeScanOutcome } from './BarcodeScannerModal';
+
+const BarcodeScannerModal = lazy(() =>
+  import('./BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal }))
+);
 
 const ProductCardImage: React.FC<{ src?: string; alt: string }> = ({ src, alt }) => {
   const [failed, setFailed] = useState(false);
@@ -552,7 +556,7 @@ export const PosRegisterView: React.FC = () => {
 
                     <div className="mt-2.5 sm:mt-4 pt-2 sm:pt-3 border-t border-[#F0E9DF] flex items-end justify-between gap-1.5 sm:gap-2">
                       <div className="min-w-0">
-                        <p className="font-mono tabular-nums text-sm sm:text-base font-semibold text-[#231712]">
+                        <p className="font-mono tabular-nums text-[13px] sm:text-base font-semibold text-[#231712] truncate">
                           {formatCurrency(item.retailPrice)}
                         </p>
                         <p
@@ -931,14 +935,18 @@ export const PosRegisterView: React.FC = () => {
           </div>
         </div>
       )}
-      <BarcodeScannerModal
-        open={scannerOpen}
-        title="Scan Item Barcode"
-        subtitle="Select a camera and align the barcode to add directly to the sale"
-        allowContinuousMode
-        onClose={() => setScannerOpen(false)}
-        onScan={handleCameraBarcodeScan}
-      />
+      {scannerOpen && (
+        <Suspense fallback={null}>
+          <BarcodeScannerModal
+            open={scannerOpen}
+            title="Scan Item Barcode"
+            subtitle="Select a camera and align the barcode to add directly to the sale"
+            allowContinuousMode
+            onClose={() => setScannerOpen(false)}
+            onScan={handleCameraBarcodeScan}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

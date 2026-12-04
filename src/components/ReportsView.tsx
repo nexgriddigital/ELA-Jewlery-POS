@@ -219,7 +219,7 @@ export const ReportsView: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Gross Sales Revenue</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#BE1A1A] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#BE1A1A] mt-1">
                 {formatCurrency(salesReport.grossRevenue)}
               </p>
               <p className="text-[11px] sm:text-xs text-[#766257] mt-1">
@@ -228,13 +228,13 @@ export const ReportsView: React.FC = () => {
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Cost of Goods Sold</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#231712] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1">
                 {formatCurrency(salesReport.totalCostOfGoods)}
               </p>
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Net Profit</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#16A34A] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#16A34A] mt-1">
                 {formatCurrency(salesReport.netProfit)}
               </p>
               <p className="text-[11px] sm:text-xs font-mono text-[#766257] mt-1">
@@ -243,7 +243,7 @@ export const ReportsView: React.FC = () => {
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Discounts Granted</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#231712] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1">
                 {formatCurrency(salesReport.totalDiscounts)}
               </p>
             </div>
@@ -369,7 +369,7 @@ export const ReportsView: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Total Purchase Spend</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#231712] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1">
                 {formatCurrency(purchaseReport.totalSpend)}
               </p>
               <p className="text-[11px] sm:text-xs text-[#766257] mt-1">
@@ -378,19 +378,19 @@ export const ReportsView: React.FC = () => {
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Paid Purchases</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#16A34A] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#16A34A] mt-1">
                 {formatCurrency(purchaseReport.paidSpend)}
               </p>
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Supplier Credit</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#D0311E] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#D0311E] mt-1">
                 {formatCurrency(purchaseReport.supplierCreditSpend)}
               </p>
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
               <p className="text-xs text-[#766257]">Active Suppliers</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#231712] mt-1">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1">
                 {purchaseReport.bySupplier.length}
               </p>
             </div>
@@ -465,7 +465,7 @@ export const ReportsView: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
             <div className="bg-[#231712] text-white border border-[#231712] rounded-xl p-3.5 sm:p-5">
               <p className="text-xs text-[#F7D87F]">Total Retail Value</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-bold text-white mt-1.5">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-bold text-white mt-1.5">
                 {formatCurrency(valuation.totalRetailValue)}
               </p>
               <p className="text-[11px] sm:text-xs text-[#C8B9AE] mt-1">
@@ -474,21 +474,21 @@ export const ReportsView: React.FC = () => {
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-5">
               <p className="text-xs text-[#766257]">Total Cost Value</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-bold text-[#231712] mt-1.5">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-bold text-[#231712] mt-1.5">
                 {formatCurrency(valuation.totalCostValue)}
               </p>
               <p className="text-[11px] sm:text-xs text-[#766257] mt-1">Capital in stock</p>
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-5">
               <p className="text-xs text-[#766257]">Projected Gross Profit</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-bold text-[#16A34A] mt-1.5">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-bold text-[#16A34A] mt-1.5">
                 {formatCurrency(valuation.potentialGrossProfit)}
               </p>
               <p className="text-[11px] sm:text-xs text-[#766257] mt-1">Retail minus Cost</p>
             </div>
             <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-5">
               <p className="text-xs text-[#766257]">Average Retail Margin</p>
-              <p className="font-mono tabular-nums text-lg sm:text-2xl font-bold text-[#BE1A1A] mt-1.5">
+              <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-bold text-[#BE1A1A] mt-1.5">
                 {valuation.averageMarginPercent}%
               </p>
               <p className="text-[11px] sm:text-xs text-[#766257] mt-1">Across boutique lines</p>

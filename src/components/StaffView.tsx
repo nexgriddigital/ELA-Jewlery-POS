@@ -371,7 +371,7 @@ export const StaffView: React.FC = () => {
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g., Bethlehem Tadesse"
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
 
@@ -386,7 +386,7 @@ export const StaffView: React.FC = () => {
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="+251-911-..."
-                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
 
@@ -401,7 +401,7 @@ export const StaffView: React.FC = () => {
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="e.g. staff@elajewelry.store"
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
 
@@ -414,7 +414,7 @@ export const StaffView: React.FC = () => {
                     id="staff-new-role"
                     value={newRole}
                     onChange={(e) => setNewRole(e.target.value as StaffRole)}
-                    className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                    className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                   >
                     {STAFF_ROLES.map((r) => (
                       <option key={r} value={r}>
@@ -435,7 +435,7 @@ export const StaffView: React.FC = () => {
                     minLength={4}
                     value={newPin}
                     onChange={(e) => setNewPin(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                    className="w-full px-3 py-2 text-base sm:text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                   />
                 </div>
               </div>
@@ -445,13 +445,13 @@ export const StaffView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="min-h-[44px] px-4 py-2 text-sm font-medium text-[#5C493F] border border-[#E8DFD3] sm:border-transparent hover:bg-[#FAF8F5] rounded-lg cursor-pointer"
+                className="min-h-[44px] px-4 py-2 text-base sm:text-sm font-medium text-[#5C493F] border border-[#E8DFD3] sm:border-transparent hover:bg-[#FAF8F5] rounded-lg cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="min-h-[44px] px-5 py-2 text-sm font-semibold bg-[#BE1A1A] hover:bg-[#D0311E] text-white rounded-lg cursor-pointer"
+                className="min-h-[44px] px-5 py-2 text-base sm:text-sm font-semibold bg-[#BE1A1A] hover:bg-[#D0311E] text-white rounded-lg cursor-pointer"
               >
                 Create User
               </button>
@@ -497,7 +497,7 @@ export const StaffView: React.FC = () => {
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
 
@@ -510,7 +510,7 @@ export const StaffView: React.FC = () => {
                   type="tel"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
 
@@ -523,7 +523,7 @@ export const StaffView: React.FC = () => {
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
 
@@ -535,7 +535,7 @@ export const StaffView: React.FC = () => {
                   id="staff-edit-role"
                   value={editRole}
                   onChange={(e) => setEditRole(e.target.value as StaffRole)}
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 >
                   {STAFF_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -550,13 +550,13 @@ export const StaffView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setEditTarget(null)}
-                className="min-h-[44px] px-4 py-2 text-sm font-medium text-[#5C493F] border border-[#E8DFD3] sm:border-transparent hover:bg-[#FAF8F5] rounded-lg cursor-pointer"
+                className="min-h-[44px] px-4 py-2 text-base sm:text-sm font-medium text-[#5C493F] border border-[#E8DFD3] sm:border-transparent hover:bg-[#FAF8F5] rounded-lg cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="min-h-[44px] px-5 py-2 text-sm font-semibold bg-[#BE1A1A] hover:bg-[#D0311E] text-white rounded-lg cursor-pointer"
+                className="min-h-[44px] px-5 py-2 text-base sm:text-sm font-semibold bg-[#BE1A1A] hover:bg-[#D0311E] text-white rounded-lg cursor-pointer"
               >
                 Save Changes
               </button>
@@ -608,7 +608,7 @@ export const StaffView: React.FC = () => {
                 minLength={4}
                 value={resetPin}
                 onChange={(e) => setResetPin(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                className="w-full px-3 py-2 text-base sm:text-sm font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
               />
             </div>
 

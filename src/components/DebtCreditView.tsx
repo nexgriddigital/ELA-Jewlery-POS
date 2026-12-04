@@ -117,26 +117,26 @@ export const DebtCreditView: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <div className="bg-[#231712] text-white rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#F7D87F]">Outstanding Balance</p>
-          <p className="font-mono tabular-nums text-lg sm:text-2xl font-bold mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-bold mt-1">
             {formatCurrency(report.totalOutstandingBalance)}
           </p>
           <p className="text-xs text-[#C8B9AE] mt-1">{report.openTabsCount} open tab(s)</p>
         </div>
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Credit Issued (Range)</p>
-          <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#231712] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1">
             {formatCurrency(report.totalIssuedInRange)}
           </p>
         </div>
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Repayments Collected</p>
-          <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#16A34A] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#16A34A] mt-1">
             {formatCurrency(report.totalCollectedInRange)}
           </p>
         </div>
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Settled Tabs</p>
-          <p className="font-mono tabular-nums text-lg sm:text-2xl font-semibold text-[#231712] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1">
             {report.settledTabsCount}
           </p>
         </div>
@@ -177,7 +177,7 @@ export const DebtCreditView: React.FC = () => {
               type="date"
               value={range.from}
               onChange={(e) => setRange({ ...range, from: e.target.value })}
-              className="w-full sm:w-auto px-2.5 py-1.5 font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
+              className="w-full sm:w-auto px-2.5 py-1.5 text-base sm:text-xs font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
             />
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-1.5">
@@ -189,7 +189,7 @@ export const DebtCreditView: React.FC = () => {
               type="date"
               value={range.to}
               onChange={(e) => setRange({ ...range, to: e.target.value })}
-              className="w-full sm:w-auto px-2.5 py-1.5 font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
+              className="w-full sm:w-auto px-2.5 py-1.5 text-base sm:text-xs font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
             />
           </div>
           {(range.from || range.to) && (
@@ -509,7 +509,7 @@ export const DebtCreditView: React.FC = () => {
                   required
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm font-mono tabular-nums bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
 
@@ -523,7 +523,7 @@ export const DebtCreditView: React.FC = () => {
                   onChange={(e) =>
                     setPayMethod(e.target.value as Exclude<PaymentMethod, 'Credit / Tab'>)
                   }
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 >
                   {REPAYMENT_METHODS.map((m) => (
                     <option key={m} value={m}>
@@ -543,7 +543,7 @@ export const DebtCreditView: React.FC = () => {
                   value={payNote}
                   onChange={(e) => setPayNote(e.target.value)}
                   placeholder="Optional payment reference"
-                  className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg"
                 />
               </div>
             </div>

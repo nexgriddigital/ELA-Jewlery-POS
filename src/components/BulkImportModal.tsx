@@ -22,12 +22,6 @@ import {
   toSanitizedInventoryPayload,
   validateBulkRow,
 } from '../utils/bulkImport';
-import {
-  downloadCsvTemplate,
-  downloadExcelTemplate,
-  downloadPdfTemplate,
-  parseUploadedInventoryFile,
-} from '../utils/bulkImportFiles';
 
 interface BulkImportModalProps {
   open: boolean;
@@ -122,11 +116,27 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({ open, onClose 
     );
   };
 
+  const handleDownloadExcel = async () => {
+    const mod = await import('../utils/bulkImportFiles');
+    mod.downloadExcelTemplate();
+  };
+
+  const handleDownloadCsv = async () => {
+    const mod = await import('../utils/bulkImportFiles');
+    mod.downloadCsvTemplate();
+  };
+
+  const handleDownloadPdf = async () => {
+    const mod = await import('../utils/bulkImportFiles');
+    mod.downloadPdfTemplate();
+  };
+
   const handleFileSelected = async (file: File | null) => {
     if (!file) return;
     setParseError(null);
     setParsingFile(true);
     try {
+      const { parseUploadedInventoryFile } = await import('../utils/bulkImportFiles');
       const result = await parseUploadedInventoryFile(file);
       if (result.rows.length === 0) {
         setParseError(
@@ -188,68 +198,73 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({ open, onClose 
       role="dialog"
       aria-modal="true"
       aria-labelledby="bulk-import-title"
-      className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-5"
     >
-      <div className="bg-white border border-[#E8DFD3] rounded-2xl max-w-6xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white border border-[#E8DFD3] rounded-t-2xl sm:rounded-2xl max-w-6xl w-full max-h-[92dvh] flex flex-col overflow-hidden pb-safe">
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-[#E8DFD3] flex items-center justify-between gap-4">
-          <div>
-            <h2 id="bulk-import-title" className="font-display text-xl font-semibold text-[#231712]">
-              Bulk Inventory Entry &amp; File Import
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#E8DFD3] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="bulk-import-title" className="font-display text-lg sm:text-xl font-semibold text-[#231712] truncate">
+              Bulk Inventory Entry &amp; Import
             </h2>
-            <p className="text-xs text-[#766257] mt-0.5">
-              Enter multiple items at once in the grid or import from Excel (.xlsx/.xls/.csv) and PDF
+            <p className="text-xs text-[#766257] mt-0.5 line-clamp-2">
+              Enter multiple items in the grid or import from Excel (.xlsx/.xls/.csv) and PDF
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close bulk import modal"
-            className="p-2 rounded-lg text-[#766257] hover:bg-[#FAF8F5] cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#766257] hover:bg-[#FAF8F5] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Template Download Bar */}
-        <div className="px-5 py-3 bg-[#FAF8F5] border-b border-[#E8DFD3] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-2.5 sm:py-3 bg-[#FAF8F5] border-b border-[#E8DFD3] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3">
           <div className="text-xs text-[#5C493F]">
-            <span className="font-semibold text-[#231712]">Download Import Templates:</span>{' '}
-            Ready-to-fill columns (SKU, Barcode, Name, Category, Cost, Retail, Qty, Reorder, Supplier, Notes)
+            <span className="font-semibold text-[#231712]">Import Templates:</span>{' '}
+            <span className="hidden sm:inline">
+              Ready-to-fill columns (SKU, Barcode, Name, Category, Cost, Retail, Qty, Reorder, Supplier, Notes)
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={downloadExcelTemplate}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/50 text-[#231712] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => void handleDownloadExcel()}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/50 text-[#231712] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-[#16A34A]" aria-hidden="true" />
-              <span>Excel Template (.xlsx)</span>
-              <Download className="w-3 h-3 text-[#766257]" aria-hidden="true" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[#16A34A] shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">Excel</span>
+              <span className="hidden sm:inline">Excel Template (.xlsx)</span>
+              <Download className="w-3 h-3 text-[#766257] hidden sm:inline shrink-0" aria-hidden="true" />
             </button>
             <button
               type="button"
-              onClick={downloadCsvTemplate}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/50 text-[#231712] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => void handleDownloadCsv()}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/50 text-[#231712] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <FileText className="w-3.5 h-3.5 text-[#5C493F]" aria-hidden="true" />
-              <span>CSV Template</span>
-              <Download className="w-3 h-3 text-[#766257]" aria-hidden="true" />
+              <FileText className="w-3.5 h-3.5 text-[#5C493F] shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">CSV</span>
+              <span className="hidden sm:inline">CSV Template</span>
+              <Download className="w-3 h-3 text-[#766257] hidden sm:inline shrink-0" aria-hidden="true" />
             </button>
             <button
               type="button"
-              onClick={downloadPdfTemplate}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/50 text-[#231712] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => void handleDownloadPdf()}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/50 text-[#231712] text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              <FileText className="w-3.5 h-3.5 text-[#BE1A1A]" aria-hidden="true" />
-              <span>PDF Template (.pdf)</span>
-              <Download className="w-3 h-3 text-[#766257]" aria-hidden="true" />
+              <FileText className="w-3.5 h-3.5 text-[#BE1A1A] shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">PDF</span>
+              <span className="hidden sm:inline">PDF Template (.pdf)</span>
+              <Download className="w-3 h-3 text-[#766257] hidden sm:inline shrink-0" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Mode Switcher + Source Banner */}
-        <div className="px-5 py-3 border-b border-[#E8DFD3] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-2.5 sm:py-3 border-b border-[#E8DFD3] flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label="Bulk entry mode"
@@ -292,7 +307,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({ open, onClose 
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {parseError && (
             <div
               role="alert"
@@ -358,13 +373,13 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({ open, onClose 
                   placeholder={
                     'SKU\tBarcode\tName\tCategory\tCost Price\tRetail Price\tQuantity\nELA-JW-210\t8904500210\t18K Gold Bracelet\tJewelry\t145\t290\t10'
                   }
-                  className="w-full p-3 text-xs font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
+                  className="w-full p-3 text-base sm:text-xs font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
                 />
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={handleLoadPasted}
-                    className="px-4 py-2 bg-[#231712] hover:bg-[#3D2B22] text-[#F7D87F] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    className="w-full sm:w-auto min-h-[42px] sm:min-h-0 px-4 py-2 bg-[#231712] hover:bg-[#3D2B22] text-[#F7D87F] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     Parse Pasted Rows into Grid
                   </button>
@@ -586,19 +601,19 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({ open, onClose 
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-4 border-t border-[#E8DFD3] bg-[#FAF8F5] flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-[#E8DFD3] bg-[#FAF8F5] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 sm:gap-4">
+          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 sm:gap-4 text-xs">
             <div className="flex items-center gap-2">
               <label htmlFor="bulk-duplicate-policy" className="font-medium text-[#5C493F]">
-                Existing SKU policy:
+                Existing SKU:
               </label>
               <select
                 id="bulk-duplicate-policy"
                 value={duplicatePolicy}
                 onChange={(e) => setDuplicatePolicy(e.target.value as 'restock' | 'skip')}
-                className="px-2.5 py-1.5 bg-white border border-[#E8DFD3] rounded-lg text-xs font-medium text-[#231712] focus:outline-none focus:border-[#BE1A1A]"
+                className="px-2.5 py-1.5 bg-white border border-[#E8DFD3] rounded-lg text-base sm:text-xs font-medium text-[#231712] focus:outline-none focus:border-[#BE1A1A]"
               >
-                <option value="restock">Add qty &amp; update matching SKU</option>
+                <option value="restock">Add qty &amp; update</option>
                 <option value="skip">Skip existing SKUs</option>
               </select>
             </div>
@@ -611,11 +626,11 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({ open, onClose 
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-[#5C493F] hover:bg-white rounded-lg cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-[#5C493F] border border-[#E8DFD3] sm:border-transparent hover:bg-white rounded-lg cursor-pointer"
             >
               Cancel
             </button>
@@ -623,11 +638,11 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({ open, onClose 
               type="button"
               disabled={submitting || validRows.length === 0}
               onClick={handleConfirmImport}
-              className="px-5 py-2 bg-[#BE1A1A] hover:bg-[#D0311E] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] sm:min-h-0 px-5 py-2 bg-[#BE1A1A] hover:bg-[#D0311E] disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {submitting
                 ? 'Importing...'
-                : `Import ${validRows.length} Valid Item${validRows.length === 1 ? '' : 's'}`}
+                : `Import ${validRows.length} Item${validRows.length === 1 ? '' : 's'}`}
             </button>
           </div>
         </div>

@@ -168,14 +168,14 @@ export const SalesLedgerView: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Completed Receipts</p>
-          <p className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#231712] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-xl font-semibold text-[#231712] mt-1">
             {metrics.completedCount}
           </p>
           <p className="text-xs text-[#766257] mt-1">{metrics.unitsSold} units sold</p>
         </div>
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Gross Revenue</p>
-          <p className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#BE1A1A] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-xl font-semibold text-[#BE1A1A] mt-1">
             {formatCurrency(metrics.grossRevenue)}
           </p>
           <p className="text-xs text-[#766257] mt-1">
@@ -184,14 +184,14 @@ export const SalesLedgerView: React.FC = () => {
         </div>
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Net Profit</p>
-          <p className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#16A34A] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-xl font-semibold text-[#16A34A] mt-1">
             {formatCurrency(metrics.netProfit)}
           </p>
           <p className="text-xs font-mono text-[#766257] mt-1">{metrics.marginPercent}% margin</p>
         </div>
         <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-4">
           <p className="text-xs text-[#766257]">Voided Sales</p>
-          <p className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#D0311E] mt-1">
+          <p className="font-mono tabular-nums text-[15px] sm:text-xl font-semibold text-[#D0311E] mt-1">
             {metrics.voidedCount}
           </p>
           <p className="text-xs text-[#766257] mt-1">Stock restored on void</p>
@@ -222,7 +222,7 @@ export const SalesLedgerView: React.FC = () => {
                 value={paymentFilter}
                 onChange={(e) => setPaymentFilter(e.target.value as 'All' | PaymentMethod)}
                 aria-label="Filter by payment method"
-                className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
+                className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
               >
                 <option value="All">All Methods</option>
                 {PAYMENT_METHODS.map((m) => (
@@ -240,7 +240,7 @@ export const SalesLedgerView: React.FC = () => {
                   setStatusFilter(e.target.value as 'all' | 'completed' | 'voided')
                 }
                 aria-label="Filter by sale status"
-                className="w-full px-3 py-2 text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
+                className="w-full px-3 py-2 text-base sm:text-sm bg-[#FAF8F5] border border-[#E8DFD3] rounded-lg focus:outline-none focus:border-[#BE1A1A]"
               >
                 <option value="all">All Statuses</option>
                 <option value="completed">Completed</option>
@@ -280,7 +280,7 @@ export const SalesLedgerView: React.FC = () => {
               type="date"
               value={range.from}
               onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
-              className="w-full sm:w-auto px-2.5 py-1.5 font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
+              className="w-full sm:w-auto px-2.5 py-1.5 text-base sm:text-xs font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
             />
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-1.5">
@@ -292,7 +292,7 @@ export const SalesLedgerView: React.FC = () => {
               type="date"
               value={range.to}
               onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
-              className="w-full sm:w-auto px-2.5 py-1.5 font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
+              className="w-full sm:w-auto px-2.5 py-1.5 text-base sm:text-xs font-mono bg-[#FAF8F5] border border-[#E8DFD3] rounded-md"
             />
           </div>
         </div>

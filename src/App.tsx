@@ -1,21 +1,41 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Menu, Cloud, CloudOff, RefreshCw, X } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PosProvider, usePos } from './context/PosContext';
 import { WelcomeGate } from './components/WelcomeGate';
 import { AccessPendingGate } from './components/AccessPendingGate';
+import { WelcomeLoadingScreen } from './components/WelcomeLoadingScreen';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
-import { PosRegisterView } from './components/PosRegisterView';
-import { SalesLedgerView } from './components/SalesLedgerView';
-import { InventoryView } from './components/InventoryView';
-import { PurchasesView } from './components/PurchasesView';
-import { LabelStudioView } from './components/LabelStudioView';
-import { ReportsView } from './components/ReportsView';
-import { DebtCreditView } from './components/DebtCreditView';
-import { StaffView } from './components/StaffView';
-import { ResetCenterView } from './components/ResetCenterView';
 import { ActiveView } from './types/pos';
+
+const PosRegisterView = lazy(() =>
+  import('./components/PosRegisterView').then((m) => ({ default: m.PosRegisterView }))
+);
+const SalesLedgerView = lazy(() =>
+  import('./components/SalesLedgerView').then((m) => ({ default: m.SalesLedgerView }))
+);
+const InventoryView = lazy(() =>
+  import('./components/InventoryView').then((m) => ({ default: m.InventoryView }))
+);
+const PurchasesView = lazy(() =>
+  import('./components/PurchasesView').then((m) => ({ default: m.PurchasesView }))
+);
+const LabelStudioView = lazy(() =>
+  import('./components/LabelStudioView').then((m) => ({ default: m.LabelStudioView }))
+);
+const ReportsView = lazy(() =>
+  import('./components/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const DebtCreditView = lazy(() =>
+  import('./components/DebtCreditView').then((m) => ({ default: m.DebtCreditView }))
+);
+const StaffView = lazy(() =>
+  import('./components/StaffView').then((m) => ({ default: m.StaffView }))
+);
+const ResetCenterView = lazy(() =>
+  import('./components/ResetCenterView').then((m) => ({ default: m.ResetCenterView }))
+);
 
 const VIEW_LABELS: Record<ActiveView, string> = {
   dashboard: 'Dashboard',
@@ -29,6 +49,13 @@ const VIEW_LABELS: Record<ActiveView, string> = {
   staff: 'Users & Staff',
   reset: 'System Reset',
 };
+
+const ViewLoadingFallback: React.FC = () => (
+  <div className="bg-white border border-[#E8DFD3] rounded-xl p-8 flex items-center justify-center gap-3 text-sm text-[#766257]">
+    <RefreshCw className="w-4 h-4 text-[#BE1A1A] animate-spin" aria-hidden="true" />
+    <span>Loading workspace view...</span>
+  </div>
+);
 
 const PosShell: React.FC = () => {
   const {
@@ -59,19 +86,10 @@ const PosShell: React.FC = () => {
 
   if (!authReady || (user && accessStatus === 'checking')) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <img
-            src="./assets/aistudio/image_89dfb75c.png"
-            alt="ELA Jewelry"
-            className="h-20 mx-auto object-contain"
-            referrerPolicy="no-referrer"
-          />
-          <p className="text-sm text-[#766257]">
-            Connecting to shared ELA Jewelry database...
-          </p>
-        </div>
-      </div>
+      <WelcomeLoadingScreen
+        userName={user?.displayName || undefined}
+        subtitle="Connecting to shared ELA Jewelry database..."
+      />
     );
   }
 
@@ -155,17 +173,19 @@ const PosShell: React.FC = () => {
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {activeView === 'dashboard' && <DashboardView onNavigate={setActiveView} />}
-          {activeView === 'pos' && <PosRegisterView />}
-          {activeView === 'sales' && <SalesLedgerView />}
-          {activeView === 'inventory' && <InventoryView />}
-          {activeView === 'purchases' && can('purchases') && <PurchasesView />}
-          {activeView === 'labels' && <LabelStudioView />}
-          {activeView === 'reports' && <ReportsView />}
-          {activeView === 'debts' && <DebtCreditView />}
-          {activeView === 'staff' && can('staff_admin') && <StaffView />}
-          {activeView === 'reset' && can('system_reset') && <ResetCenterView />}
+        <main className="flex-1 p-4 pb-20 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          <Suspense fallback={<ViewLoadingFallback />}>
+            {activeView === 'dashboard' && <DashboardView onNavigate={setActiveView} />}
+            {activeView === 'pos' && <PosRegisterView />}
+            {activeView === 'sales' && <SalesLedgerView />}
+            {activeView === 'inventory' && <InventoryView />}
+            {activeView === 'purchases' && can('purchases') && <PurchasesView />}
+            {activeView === 'labels' && <LabelStudioView />}
+            {activeView === 'reports' && <ReportsView />}
+            {activeView === 'debts' && <DebtCreditView />}
+            {activeView === 'staff' && can('staff_admin') && <StaffView />}
+            {activeView === 'reset' && can('system_reset') && <ResetCenterView />}
+          </Suspense>
         </main>
       </div>
 

@@ -83,6 +83,7 @@ import {
 import { createSeedData } from '../data/seedData';
 
 const LOCAL_STORAGE_KEY = 'ela_jewelry_pos_store_v1';
+const STORE_CONFIG_CACHE_KEY = 'ela_jewelry_store_config_v1';
 const LOCAL_SESSION_STAFF_KEY = 'ela_jewelry_terminal_staff_id_v1';
 const AUTOSYNC_QUEUE_KEY = 'ela_jewelry_autosync_queue_v1';
 const CHANNEL_NAME = 'ela_jewelry_pos_sync_channel';
@@ -291,6 +292,32 @@ function savePendingSyncQueue(queue: PendingSyncOp[]) {
   }
 }
 
+function loadCachedStoreConfig(): StoreAccessConfig | null {
+  try {
+    const raw = window.localStorage.getItem(STORE_CONFIG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoreAccessConfig;
+    if (parsed && Array.isArray(parsed.memberEmails)) {
+      return parsed;
+    }
+  } catch {
+    // Ignore malformed config cache
+  }
+  return null;
+}
+
+function saveCachedStoreConfig(cfg: StoreAccessConfig | null) {
+  try {
+    if (!cfg) {
+      window.localStorage.removeItem(STORE_CONFIG_CACHE_KEY);
+    } else {
+      window.localStorage.setItem(STORE_CONFIG_CACHE_KEY, JSON.stringify(cfg));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 async function commitChunked(ops: Array<(batch: WriteBatch) => void>) {
   const CHUNK_SIZE = 380;
   for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
@@ -482,131 +509,165 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  // Firebase Auth state listener
+  // Firebase Auth state listener with fast cache-first access & 1.2s safety fallback
   useEffect(() => {
+    let resolved = false;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!resolved) {
+        setAuthReady(true);
+      }
+    }, 1200);
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      resolved = true;
+      window.clearTimeout(fallbackTimer);
       setUser(firebaseUser);
       setAuthReady(true);
       if (firebaseUser) {
         setEnteredApp(true);
-        setAccessStatus('checking');
+        const email = normalizeEmail(firebaseUser.email || '');
+        const cachedCfg = loadCachedStoreConfig();
+        if (cachedCfg && resolveUserRole(email, cachedCfg, OWNER_ADMIN_EMAIL)) {
+          setStoreConfig(cachedCfg);
+          setAccessStatus('authorized');
+        } else if (email === OWNER_ADMIN_EMAIL) {
+          setStoreConfig({
+            id: STORE_ID,
+            storeName: 'ELA Jewelry',
+            adminEmails: [OWNER_ADMIN_EMAIL],
+            managerEmails: [],
+            cashierEmails: [],
+            memberEmails: [OWNER_ADMIN_EMAIL],
+          });
+          setAccessStatus('authorized');
+        } else {
+          setAccessStatus('checking');
+        }
       } else {
+        saveCachedStoreConfig(null);
         setStoreConfig(null);
         setAccessStatus('authorized');
       }
     });
-    return () => unsub();
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsub();
+    };
   }, []);
 
   // Step 1: Verify / Bootstrap Shared Store Access Config (/store_config/ela_jewelry_main)
   useEffect(() => {
     if (!authReady || !user) return;
     let cancelled = false;
-    let unsubConfig: (() => void) | null = null;
+    let bootstrapStarted = false;
+    const configRef = doc(db, 'store_config', STORE_ID);
 
-    const initSharedStore = async () => {
+    // Optimistically check cache before attaching single direct onSnapshot listener
+    const cachedCfg = loadCachedStoreConfig();
+    const hasOptimisticAccess =
+      (cachedCfg && Boolean(resolveUserRole(signedInEmail, cachedCfg, OWNER_ADMIN_EMAIL))) ||
+      signedInEmail === OWNER_ADMIN_EMAIL;
+    if (!hasOptimisticAccess) {
       setAccessStatus('checking');
-      const configRef = doc(db, 'store_config', STORE_ID);
+    }
 
+    const bootstrapOwnerStore = async () => {
+      if (bootstrapStarted || cancelled) return;
+      bootstrapStarted = true;
+      const initialConfig: StoreAccessConfig = {
+        id: STORE_ID,
+        storeName: 'ELA Jewelry',
+        adminEmails: [OWNER_ADMIN_EMAIL],
+        managerEmails: [],
+        cashierEmails: [],
+        memberEmails: [OWNER_ADMIN_EMAIL],
+      };
       try {
-        const snap = await getDoc(configRef);
-        if (cancelled) return;
+        const batch = writeBatch(db);
+        batch.set(configRef, {
+          ...initialConfig,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'staff_members', 'staff_owner'), {
+          id: 'staff_owner',
+          storeId: STORE_ID,
+          name: sanitizeText(user.displayName || 'Amanuel Hailu', 100),
+          role: 'Admin',
+          status: 'active',
+          memberEmails: [OWNER_ADMIN_EMAIL],
+          createdByUid: user.uid,
+          createdByEmail: signedInEmail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'staff_private', 'staff_owner'), {
+          staffId: 'staff_owner',
+          storeId: STORE_ID,
+          email: OWNER_ADMIN_EMAIL,
+          phone: '',
+          pinCode: '8800',
+          lastPasswordReset: '',
+          adminEmails: [OWNER_ADMIN_EMAIL],
+          createdByUid: user.uid,
+          createdByEmail: signedInEmail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        if (!cancelled) {
+          saveCachedStoreConfig(initialConfig);
+          setStoreConfig(initialConfig);
+          setAccessStatus('authorized');
+        }
+      } catch {
+        // Ignore transient offline error; live listener or retry handles sync
+      }
+    };
 
-        if (!snap.exists()) {
-          if (signedInEmail === OWNER_ADMIN_EMAIL) {
-            const initialConfig: StoreAccessConfig = {
-              id: STORE_ID,
-              storeName: 'ELA Jewelry',
-              adminEmails: [OWNER_ADMIN_EMAIL],
-              managerEmails: [],
-              cashierEmails: [],
-              memberEmails: [OWNER_ADMIN_EMAIL],
-            };
-            const batch = writeBatch(db);
-            batch.set(configRef, {
-              ...initialConfig,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            batch.set(doc(db, 'staff_members', 'staff_owner'), {
-              id: 'staff_owner',
-              storeId: STORE_ID,
-              name: sanitizeText(user.displayName || 'Amanuel Hailu', 100),
-              role: 'Admin',
-              status: 'active',
-              memberEmails: [OWNER_ADMIN_EMAIL],
-              createdByUid: user.uid,
-              createdByEmail: signedInEmail,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            batch.set(doc(db, 'staff_private', 'staff_owner'), {
-              staffId: 'staff_owner',
-              storeId: STORE_ID,
-              email: OWNER_ADMIN_EMAIL,
-              phone: '',
-              pinCode: '8800',
-              lastPasswordReset: '',
-              adminEmails: [OWNER_ADMIN_EMAIL],
-              createdByUid: user.uid,
-              createdByEmail: signedInEmail,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            await batch.commit();
-            if (!cancelled) {
-              setStoreConfig(initialConfig);
-              setAccessStatus('authorized');
-            }
-          } else {
-            setStoreConfig(null);
-            setAccessStatus('unauthorized');
+    const unsubConfig = onSnapshot(
+      configRef,
+      (liveSnap) => {
+        if (cancelled) return;
+        if (!liveSnap.exists()) {
+          if (liveSnap.metadata.fromCache) {
             return;
           }
-        }
-
-        // Attach real-time listener to shared store_config so role/revocation changes take effect live
-        unsubConfig = onSnapshot(
-          configRef,
-          (liveSnap) => {
-            if (cancelled) return;
-            if (!liveSnap.exists()) {
-              setAccessStatus('unauthorized');
-              return;
-            }
-            const data = liveSnap.data();
-            const cfg: StoreAccessConfig = {
-              id: liveSnap.id,
-              storeName: data.storeName || 'ELA Jewelry',
-              adminEmails: Array.isArray(data.adminEmails) ? data.adminEmails : [OWNER_ADMIN_EMAIL],
-              managerEmails: Array.isArray(data.managerEmails) ? data.managerEmails : [],
-              cashierEmails: Array.isArray(data.cashierEmails) ? data.cashierEmails : [],
-              memberEmails: Array.isArray(data.memberEmails) ? data.memberEmails : [OWNER_ADMIN_EMAIL],
-            };
-            setStoreConfig(cfg);
-            const role = resolveUserRole(signedInEmail, cfg, OWNER_ADMIN_EMAIL);
-            setAccessStatus(role ? 'authorized' : 'unauthorized');
-          },
-          () => {
-            if (!cancelled) {
-              setStoreConfig(null);
-              setAccessStatus('unauthorized');
-            }
+          if (signedInEmail === OWNER_ADMIN_EMAIL) {
+            void bootstrapOwnerStore();
+          } else {
+            saveCachedStoreConfig(null);
+            setStoreConfig(null);
+            setAccessStatus('unauthorized');
           }
-        );
-      } catch {
-        // Permission denied means user is not yet listed in ELA Jewelry's store_config
+          return;
+        }
+        const data = liveSnap.data();
+        const cfg: StoreAccessConfig = {
+          id: liveSnap.id,
+          storeName: data.storeName || 'ELA Jewelry',
+          adminEmails: Array.isArray(data.adminEmails) ? data.adminEmails : [OWNER_ADMIN_EMAIL],
+          managerEmails: Array.isArray(data.managerEmails) ? data.managerEmails : [],
+          cashierEmails: Array.isArray(data.cashierEmails) ? data.cashierEmails : [],
+          memberEmails: Array.isArray(data.memberEmails) ? data.memberEmails : [OWNER_ADMIN_EMAIL],
+        };
+        saveCachedStoreConfig(cfg);
+        setStoreConfig(cfg);
+        const role = resolveUserRole(signedInEmail, cfg, OWNER_ADMIN_EMAIL);
+        setAccessStatus(role ? 'authorized' : 'unauthorized');
+      },
+      () => {
         if (!cancelled) {
+          saveCachedStoreConfig(null);
           setStoreConfig(null);
           setAccessStatus('unauthorized');
         }
       }
-    };
+    );
 
-    void initSharedStore();
     return () => {
       cancelled = true;
-      if (unsubConfig) unsubConfig();
+      unsubConfig();
     };
   }, [authReady, user, signedInEmail, accessRecheckCounter]);
 
@@ -1422,6 +1483,7 @@ export const PosProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (user) {
         await firebaseSignOut(auth);
       }
+      saveCachedStoreConfig(null);
       try {
         window.localStorage.removeItem(LOCAL_SESSION_STAFF_KEY);
       } catch {

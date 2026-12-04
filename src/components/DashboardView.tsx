@@ -61,23 +61,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const canEditInventory = can('inventory_edit');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header & Primary Workspace Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#231712] text-balance">
+          <h1 className="font-display text-xl sm:text-3xl font-semibold text-[#231712] text-balance">
             Boutique Dashboard
           </h1>
-          <p className="text-sm text-[#766257] mt-0.5">
+          <p className="text-xs sm:text-sm text-[#766257] mt-0.5">
             ELA Jewelry performance · Sales, inventory valuation, stock alerts &amp; credit ledger
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full lg:w-auto">
           <div
             role="group"
             aria-label="Dashboard date range"
-            className="inline-flex items-center gap-1 bg-white p-1 rounded-lg border border-[#E8DFD3]"
+            className="grid grid-cols-4 sm:inline-flex items-center gap-1 bg-white p-1 rounded-lg border border-[#E8DFD3] w-full sm:w-auto"
           >
             {(
               [
@@ -91,7 +91,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                 key={opt.id}
                 type="button"
                 onClick={() => setPeriod(opt.id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   period === opt.id
                     ? 'bg-[#231712] text-[#F7D87F]'
                     : 'text-[#5C493F] hover:text-[#231712]'
@@ -102,73 +102,74 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             ))}
           </div>
 
-          {canEditInventory && (
+          <div className={`grid ${canEditInventory ? 'grid-cols-2' : 'grid-cols-1'} sm:flex items-center gap-2.5 w-full sm:w-auto`}>
+            {canEditInventory && (
+              <button
+                type="button"
+                onClick={() => onNavigate('inventory')}
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/40 text-[#231712] text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-4 h-4 text-[#BE1A1A] shrink-0" aria-hidden="true" />
+                <span>Bulk Import</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => onNavigate('inventory')}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E8DFD3] hover:bg-[#F8EBAB]/40 text-[#231712] text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() => onNavigate('pos')}
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 bg-[#BE1A1A] hover:bg-[#D0311E] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Upload className="w-4 h-4 text-[#BE1A1A]" aria-hidden="true" />
-              <span>Bulk Import</span>
+              <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">POS Register</span>
+              <span className="hidden sm:inline">Open POS Register</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onNavigate('pos')}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#BE1A1A] hover:bg-[#D0311E] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-            <span>Open POS Register</span>
-          </button>
+          </div>
         </div>
       </div>
 
       {/* 4-Column KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#E8DFD3] rounded-xl p-5">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-5">
           <p className="text-xs font-medium text-[#766257]">Gross Revenue</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#231712] mt-1.5">
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1 sm:mt-1.5">
             {formatCurrency(metrics.salesReport.grossRevenue)}
           </p>
-          <p className="text-xs text-[#766257] mt-1.5 font-mono tabular-nums">
-            Net profit {formatCurrency(metrics.salesReport.netProfit)} ·{' '}
-            {metrics.salesReport.profitMarginPercent}% margin
+          <p className="text-[11px] sm:text-xs text-[#766257] mt-1 sm:mt-1.5 font-mono tabular-nums">
+            Profit {formatCurrency(metrics.salesReport.netProfit)} ·{' '}
+            {metrics.salesReport.profitMarginPercent}%
           </p>
         </div>
 
-        <div className="bg-white border border-[#E8DFD3] rounded-xl p-5">
+        <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-5">
           <p className="text-xs font-medium text-[#766257]">Completed Sales</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#231712] mt-1.5">
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1 sm:mt-1.5">
             {metrics.salesReport.transactionCount}{' '}
-            <span className="text-sm font-normal text-[#766257]">
+            <span className="text-xs sm:text-sm font-normal text-[#766257]">
               ({metrics.salesReport.unitsSold} pcs)
             </span>
           </p>
-          <p className="text-xs text-[#766257] mt-1.5 font-mono tabular-nums">
-            Avg ticket {formatCurrency(metrics.avgOrderValue)} · Discounts{' '}
-            {formatCurrency(metrics.salesReport.totalDiscounts)}
+          <p className="text-[11px] sm:text-xs text-[#766257] mt-1 sm:mt-1.5 font-mono tabular-nums">
+            Avg {formatCurrency(metrics.avgOrderValue)}
           </p>
         </div>
 
-        <div className="bg-white border border-[#E8DFD3] rounded-xl p-5">
-          <p className="text-xs font-medium text-[#766257]">Stock Retail Valuation</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#BE1A1A] mt-1.5">
+        <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-5">
+          <p className="text-xs font-medium text-[#766257]">Stock Retail Val.</p>
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#BE1A1A] mt-1 sm:mt-1.5">
             {formatCurrency(metrics.valuation.totalRetailValue)}
           </p>
-          <p className="text-xs text-[#766257] mt-1.5 font-mono tabular-nums">
-            Cost {formatCurrency(metrics.valuation.totalCostValue)} ·{' '}
-            {metrics.valuation.totalSkus} SKUs ({metrics.valuation.totalUnits} units)
+          <p className="text-[11px] sm:text-xs text-[#766257] mt-1 sm:mt-1.5 font-mono tabular-nums">
+            {metrics.valuation.totalSkus} SKUs · {metrics.valuation.totalUnits} units
           </p>
         </div>
 
-        <div className="bg-white border border-[#E8DFD3] rounded-xl p-5">
-          <p className="text-xs font-medium text-[#766257]">Open Credit &amp; Stock Alerts</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#231712] mt-1.5">
+        <div className="bg-white border border-[#E8DFD3] rounded-xl p-3.5 sm:p-5">
+          <p className="text-xs font-medium text-[#766257]">Open Credit Tabs</p>
+          <p className="font-mono tabular-nums text-[15px] sm:text-2xl font-semibold text-[#231712] mt-1 sm:mt-1.5">
             {formatCurrency(metrics.debtReport.totalOutstandingBalance)}
           </p>
-          <p className="text-xs text-[#766257] mt-1.5 font-mono tabular-nums">
-            {metrics.debtReport.openTabsCount} open tabs ·{' '}
+          <p className="text-[11px] sm:text-xs text-[#766257] mt-1 sm:mt-1.5 font-mono tabular-nums">
+            {metrics.debtReport.openTabsCount} tabs ·{' '}
             <span className={metrics.valuation.lowStockCount + metrics.valuation.outOfStockCount > 0 ? 'text-[#D0311E] font-semibold' : ''}>
               {metrics.valuation.lowStockCount} low / {metrics.valuation.outOfStockCount} out
             </span>
@@ -205,38 +206,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="h-44 flex items-end gap-2 pt-4 pb-1 border-b border-[#E8DFD3]">
-                {metrics.dailySeries.map((day) => {
-                  const revHeightPct = Math.max(8, Math.round((day.revenue / maxDailyRevenue) * 100));
-                  const profitHeightPct =
-                    day.revenue > 0
-                      ? Math.max(4, Math.round((Math.max(0, day.profit) / maxDailyRevenue) * 100))
-                      : 0;
-                  return (
-                    <div
-                      key={day.date}
-                      className="flex-1 min-w-[28px] h-full flex flex-col justify-end items-center gap-1 group"
-                      title={`${day.date}: Revenue ${formatCurrency(day.revenue)}, Profit ${formatCurrency(day.profit)} (${day.count} sales)`}
-                    >
-                      <span className="text-[10px] font-mono tabular-nums text-[#766257] opacity-0 group-hover:opacity-100 transition-opacity truncate max-w-full">
-                        {formatCurrency(day.revenue)}
-                      </span>
-                      <div className="w-full max-w-[34px] flex-1 flex items-end justify-center gap-0.5">
-                        <div
-                          style={{ height: `${revHeightPct}%` }}
-                          className="w-1/2 bg-[#BE1A1A] rounded-t-sm transition-all"
-                        />
-                        <div
-                          style={{ height: `${profitHeightPct}%` }}
-                          className="w-1/2 bg-[#F7D87F] rounded-t-sm transition-all"
-                        />
+              <div className="overflow-x-auto -mx-1 px-1">
+                <div className="h-44 min-w-[260px] flex items-end gap-2 pt-4 pb-1 border-b border-[#E8DFD3]">
+                  {metrics.dailySeries.map((day) => {
+                    const revHeightPct = Math.max(8, Math.round((day.revenue / maxDailyRevenue) * 100));
+                    const profitHeightPct =
+                      day.revenue > 0
+                        ? Math.max(4, Math.round((Math.max(0, day.profit) / maxDailyRevenue) * 100))
+                        : 0;
+                    return (
+                      <div
+                        key={day.date}
+                        className="flex-1 min-w-[32px] h-full flex flex-col justify-end items-center gap-1 group"
+                        title={`${day.date}: Revenue ${formatCurrency(day.revenue)}, Profit ${formatCurrency(day.profit)} (${day.count} sales)`}
+                      >
+                        <span className="text-[10px] font-mono tabular-nums text-[#766257] opacity-0 group-hover:opacity-100 transition-opacity truncate max-w-full">
+                          {formatCurrency(day.revenue)}
+                        </span>
+                        <div className="w-full max-w-[34px] flex-1 flex items-end justify-center gap-0.5">
+                          <div
+                            style={{ height: `${revHeightPct}%` }}
+                            className="w-1/2 bg-[#BE1A1A] rounded-t-sm transition-all"
+                          />
+                          <div
+                            style={{ height: `${profitHeightPct}%` }}
+                            className="w-1/2 bg-[#F7D87F] rounded-t-sm transition-all"
+                          />
+                        </div>
+                        <span className="text-[10px] font-mono tabular-nums text-[#766257] whitespace-nowrap">
+                          {day.label}
+                        </span>
                       </div>
-                      <span className="text-[10px] font-mono tabular-nums text-[#766257] whitespace-nowrap">
-                        {day.label}
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#766257]">
@@ -348,40 +351,65 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               No sales recorded yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-[#FAF8F5] text-[#766257] border-b border-[#E8DFD3]">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">Receipt</th>
-                    <th className="px-4 py-2.5 font-medium">Customer</th>
-                    <th className="px-4 py-2.5 font-medium">Method</th>
-                    <th className="px-4 py-2.5 font-medium text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E8DFD3]">
-                  {metrics.recentSales.map((sale) => (
-                    <tr key={sale.id} className="hover:bg-[#FAF8F5]/70">
-                      <td className="px-4 py-2.5 font-mono text-[#231712] whitespace-nowrap">
-                        {sale.receiptNumber}
-                        <span className="block text-[11px] text-[#766257]">{sale.saleDate}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-[#231712]">
+            <>
+              {/* Mobile Recent Receipts Cards */}
+              <ul className="sm:hidden divide-y divide-[#E8DFD3]">
+                {metrics.recentSales.map((sale) => (
+                  <li key={sale.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#231712] truncate">
                         {sale.customerName || 'Walk-in Client'}
                         {sale.status === 'voided' && (
-                          <span className="ml-1.5 text-[#BE1A1A] font-semibold">(Voided)</span>
+                          <span className="ml-1.5 text-[#BE1A1A]">(Voided)</span>
                         )}
-                      </td>
-                      <td className="px-4 py-2.5 text-[#5C493F] whitespace-nowrap">
-                        {sale.paymentMethod}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono tabular-nums text-right font-semibold text-[#231712]">
-                        {formatCurrency(sale.total)}
-                      </td>
+                      </p>
+                      <p className="text-[11px] font-mono text-[#766257] mt-0.5 truncate">
+                        {sale.receiptNumber} · {sale.saleDate} · {sale.paymentMethod}
+                      </p>
+                    </div>
+                    <span className="font-mono tabular-nums text-xs font-semibold text-[#231712] shrink-0">
+                      {formatCurrency(sale.total)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Desktop Table */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#FAF8F5] text-[#766257] border-b border-[#E8DFD3]">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Receipt</th>
+                      <th className="px-4 py-2.5 font-medium">Customer</th>
+                      <th className="px-4 py-2.5 font-medium">Method</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Total</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#E8DFD3]">
+                    {metrics.recentSales.map((sale) => (
+                      <tr key={sale.id} className="hover:bg-[#FAF8F5]/70">
+                        <td className="px-4 py-2.5 font-mono text-[#231712] whitespace-nowrap">
+                          {sale.receiptNumber}
+                          <span className="block text-[11px] text-[#766257]">{sale.saleDate}</span>
+                        </td>
+                        <td className="px-4 py-2.5 text-[#231712]">
+                          {sale.customerName || 'Walk-in Client'}
+                          {sale.status === 'voided' && (
+                            <span className="ml-1.5 text-[#BE1A1A] font-semibold">(Voided)</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-[#5C493F] whitespace-nowrap">
+                          {sale.paymentMethod}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-right font-semibold text-[#231712]">
+                          {formatCurrency(sale.total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
 
